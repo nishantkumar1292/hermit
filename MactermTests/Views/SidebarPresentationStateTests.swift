@@ -174,4 +174,177 @@ struct SidebarPresentationStateTests {
 
         #expect(!FocusRestoration.isEditingInlineName)
     }
+
+    @Test
+    func desired_selection_targets_the_active_tab_or_project_alone() {
+        let projectID = UUID()
+        let tabID = UUID()
+
+        #expect(
+            SidebarSelectionReconciliation.desiredSelection(activeProjectID: projectID, activeTabID: tabID)
+                == [.tab(projectID: projectID, tabID: tabID)]
+        )
+        #expect(
+            SidebarSelectionReconciliation.desiredSelection(activeProjectID: projectID, activeTabID: nil)
+                == [.project(projectID)]
+        )
+        #expect(
+            SidebarSelectionReconciliation.desiredSelection(activeProjectID: nil, activeTabID: tabID).isEmpty
+        )
+    }
+
+    @Test
+    func visible_items_follow_outline_order_and_skip_collapsed_or_hidden_rows() {
+        let pinnedID = UUID()
+        let expandedProject = UUID()
+        let expandedTab = UUID()
+        let collapsedProject = UUID()
+        let collapsedTab = UUID()
+        let scratchTab = UUID()
+
+        let items = SidebarSelectionReconciliation.visibleItems(
+            pinnedTabIDs: [pinnedID],
+            projects: [
+                .init(projectID: expandedProject, tabIDs: [expandedTab]),
+                .init(projectID: collapsedProject, tabIDs: [collapsedTab]),
+            ],
+            expandedProjects: [expandedProject],
+            scratchTabIDs: [scratchTab],
+            showsScratchRows: true
+        )
+
+        #expect(items == [
+            .tab(projectID: PinnedTabs.projectID, tabID: pinnedID),
+            .project(expandedProject),
+            .tab(projectID: expandedProject, tabID: expandedTab),
+            .project(collapsedProject),
+            .tab(projectID: ScratchTabs.projectID, tabID: scratchTab),
+        ])
+
+        let withoutScratch = SidebarSelectionReconciliation.visibleItems(
+            pinnedTabIDs: [],
+            projects: [.init(projectID: expandedProject, tabIDs: [expandedTab])],
+            expandedProjects: [expandedProject],
+            scratchTabIDs: [scratchTab],
+            showsScratchRows: false
+        )
+        #expect(withoutScratch == [
+            .project(expandedProject),
+            .tab(projectID: expandedProject, tabID: expandedTab),
+        ])
+    }
+
+    @Test
+    func target_outline_row_resolves_single_selection_and_ignores_multi_or_mismatched_state() {
+        let projectID = UUID()
+        let firstTab = UUID()
+        let secondTab = UUID()
+        let hiddenTab = UUID()
+        let visible: [SidebarItem] = [
+            .project(projectID),
+            .tab(projectID: projectID, tabID: firstTab),
+            .tab(projectID: projectID, tabID: secondTab),
+        ]
+        // Row 0 is the pinned section group header, so selectable rows start at 1.
+        let nonGroupRows = [1, 2, 3]
+
+        #expect(
+            SidebarSelectionReconciliation.targetOutlineRow(
+                for: [.tab(projectID: projectID, tabID: secondTab)],
+                visibleItems: visible,
+                nonGroupRows: nonGroupRows
+            ) == 3
+        )
+        #expect(
+            SidebarSelectionReconciliation.targetOutlineRow(
+                for: [
+                    .tab(projectID: projectID, tabID: firstTab),
+                    .tab(projectID: projectID, tabID: secondTab),
+                ],
+                visibleItems: visible,
+                nonGroupRows: nonGroupRows
+            ) == nil
+        )
+        #expect(
+            SidebarSelectionReconciliation.targetOutlineRow(
+                for: [],
+                visibleItems: visible,
+                nonGroupRows: nonGroupRows
+            ) == nil
+        )
+        #expect(
+            SidebarSelectionReconciliation.targetOutlineRow(
+                for: [.tab(projectID: projectID, tabID: hiddenTab)],
+                visibleItems: visible,
+                nonGroupRows: nonGroupRows
+            ) == nil
+        )
+        #expect(
+            SidebarSelectionReconciliation.targetOutlineRow(
+                for: [.tab(projectID: projectID, tabID: firstTab)],
+                visibleItems: visible,
+                nonGroupRows: [1, 2]
+            ) == nil
+        )
+    }
+
+    @Test
+    func multi_selection_collapses_only_after_focus_leaves_the_sidebar() {
+        #expect(SidebarSelectionReconciliation.shouldCollapseToActive(.init(
+            selectionCount: 2,
+            outlineSelectedCount: 2,
+            focusInSidebar: false,
+            menuTrackingDepth: 0,
+            hasAttachedSheet: false,
+            isInteractive: true
+        )))
+        #expect(SidebarSelectionReconciliation.shouldCollapseToActive(.init(
+            selectionCount: 1,
+            outlineSelectedCount: 2,
+            focusInSidebar: false,
+            menuTrackingDepth: 0,
+            hasAttachedSheet: false,
+            isInteractive: true
+        )))
+        #expect(!SidebarSelectionReconciliation.shouldCollapseToActive(.init(
+            selectionCount: 2,
+            outlineSelectedCount: 2,
+            focusInSidebar: true,
+            menuTrackingDepth: 0,
+            hasAttachedSheet: false,
+            isInteractive: true
+        )))
+        #expect(!SidebarSelectionReconciliation.shouldCollapseToActive(.init(
+            selectionCount: 2,
+            outlineSelectedCount: 2,
+            focusInSidebar: false,
+            menuTrackingDepth: 1,
+            hasAttachedSheet: false,
+            isInteractive: true
+        )))
+        #expect(!SidebarSelectionReconciliation.shouldCollapseToActive(.init(
+            selectionCount: 2,
+            outlineSelectedCount: 2,
+            focusInSidebar: false,
+            menuTrackingDepth: 0,
+            hasAttachedSheet: true,
+            isInteractive: true
+        )))
+        #expect(!SidebarSelectionReconciliation.shouldCollapseToActive(.init(
+            selectionCount: 2,
+            outlineSelectedCount: 2,
+            focusInSidebar: false,
+            menuTrackingDepth: 0,
+            hasAttachedSheet: false,
+            isInteractive: false
+        )))
+        #expect(!SidebarSelectionReconciliation.shouldCollapseToActive(.init(
+            selectionCount: 1,
+            outlineSelectedCount: 1,
+            focusInSidebar: false,
+            menuTrackingDepth: 0,
+            hasAttachedSheet: false,
+            isInteractive: true
+        )))
+    }
 }

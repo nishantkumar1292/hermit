@@ -1,3 +1,4 @@
+import AppKit
 import SwiftUI
 import UniformTypeIdentifiers
 
@@ -404,6 +405,26 @@ struct SidebarContent: View {
         .onAppear {
             syncSelection()
         }
+        .onChange(of: isInteractive) { _, interactive in
+            if interactive, presentation.selection.count > 1 {
+                syncSelection()
+            }
+        }
+        // Keep the backing `NSOutlineView` aligned with single-row selection
+        // (macOS 26's `OutlineListCoordinator` can leave offscreen rows in
+        // `selectedRowIndexes`) and collapse lingering multi-selections once
+        // focus leaves the sidebar.
+        .background {
+            SidebarOutlineSelectionSync(
+                selection: presentation.selection,
+                activeProjectID: windowState.activeProjectID,
+                activeTabID: activeTabID,
+                isInteractive: isInteractive,
+                currentSelection: { presentation.selection },
+                visibleItems: { visibleSidebarItems() },
+                onCollapseToActive: { syncSelection() }
+            )
+        }
         // A folder dropped anywhere on the sidebar opens as a project. Over
         // everything, including the rows' own drop targets, which it can't
         // disturb: it takes file drags only (see `SidebarFolderDropTarget`).
@@ -694,14 +715,28 @@ struct SidebarContent: View {
     }
 
     private func syncSelection() {
-        guard let pid = windowState.activeProjectID,
-              let tabID = activeTabID
-        else {
-            presentation.selection = windowState.activeProjectID.map { [.project($0)] } ?? []
-            return
+        let desired = SidebarSelectionReconciliation.desiredSelection(
+            activeProjectID: windowState.activeProjectID,
+            activeTabID: activeTabID
+        )
+        if presentation.selection != desired {
+            presentation.selection = desired
         }
-        let desired: Set<SidebarItem> = [.tab(projectID: pid, tabID: tabID)]
-        if presentation.selection != desired { presentation.selection = desired }
+    }
+
+    private func visibleSidebarItems() -> [SidebarItem] {
+        SidebarSelectionReconciliation.visibleItems(
+            pinnedTabIDs: appState.pinnedRecords.map(\.id),
+            projects: projectStore.projects.map { project in
+                SidebarSelectionReconciliation.ProjectSection(
+                    projectID: project.id,
+                    tabIDs: (appState.workspaces[project.id]?.tabs ?? []).map(\.id)
+                )
+            },
+            expandedProjects: windowState.expandedProjects,
+            scratchTabIDs: scratchTabs.map(\.id),
+            showsScratchRows: showsScratchRows
+        )
     }
 
     // MARK: - Context menu
@@ -977,7 +1012,7 @@ struct SidebarContent: View {
             for project in projects {
                 removeProject(project)
             }
-            presentation.selection = []
+            syncSelection()
         }
     }
 
@@ -1567,6 +1602,278 @@ private struct TabRowTitle: View {
             // A single title wraps onto a second line rather than fading
             // out: Claude Code's session titles rarely fit on one line.
             WrappingTitle(tab.sidebarRowTitle)
+        }
+    }
+}
+
+/// Reconciles the sidebar `List`'s backing `NSOutlineView` selection.
+///
+/// SwiftUI on macOS 26 updates `NSOutlineView` selection per available row
+/// (`selectRowIndexes(_:byExtendingSelection:)` with `true` and
+/// `deselectRow(_:)`), leaving offscreen previously-selected rows in
+/// `selectedRowIndexes` after a tab switch or a new tab. Also, a
+/// `Set<SidebarItem>` multi-selection stays highlighted after focus returns to
+/// the terminal. This background probe stays hit-test transparent, clears
+/// stale outline selection rows whenever SwiftUI holds at most one item, and
+/// collapses multi-selection back to the active tab once focus leaves the
+/// sidebar outside menu or sheet tracking.
+private struct SidebarOutlineSelectionSync: NSViewRepresentable {
+    let selection: Set<SidebarItem>
+    let activeProjectID: UUID?
+    let activeTabID: UUID?
+    let isInteractive: Bool
+    let currentSelection: () -> Set<SidebarItem>
+    let visibleItems: () -> [SidebarItem]
+    let onCollapseToActive: () -> Void
+
+    func makeCoordinator() -> Coordinator {
+        Coordinator(
+            currentSelection: currentSelection,
+            visibleItems: visibleItems,
+            onCollapseToActive: onCollapseToActive
+        )
+    }
+
+    func makeNSView(context: Context) -> ProbeView {
+        let view = ProbeView()
+        let coordinator = context.coordinator
+        view.onAttach = { [weak coordinator] probe in
+            coordinator?.attach(from: probe)
+        }
+        return view
+    }
+
+    func updateNSView(_ view: ProbeView, context: Context) {
+        let coordinator = context.coordinator
+        coordinator.isInteractive = isInteractive
+        coordinator.currentSelection = currentSelection
+        coordinator.visibleItems = visibleItems
+        coordinator.onCollapseToActive = onCollapseToActive
+        coordinator.attach(from: view)
+        coordinator.scheduleReconcile()
+    }
+
+    final class ProbeView: NSView {
+        var onAttach: ((ProbeView) -> Void)?
+
+        override func hitTest(_: NSPoint) -> NSView? {
+            nil
+        }
+
+        override func viewDidMoveToWindow() {
+            super.viewDidMoveToWindow()
+            if window != nil {
+                onAttach?(self)
+            }
+        }
+    }
+
+    @MainActor
+    final class Coordinator {
+        var isInteractive = true
+        var currentSelection: () -> Set<SidebarItem>
+        var visibleItems: () -> [SidebarItem]
+        var onCollapseToActive: () -> Void
+
+        private weak var outlineView: NSOutlineView?
+        private weak var observedWindow: NSWindow?
+        private var firstResponderObservation: NSKeyValueObservation?
+        nonisolated(unsafe) private var outlineSelectionObserver: NSObjectProtocol?
+        nonisolated(unsafe) private var menuObservers: [NSObjectProtocol] = []
+        private var menuTrackingDepth = 0
+        private var reconcileScheduled = false
+
+        init(
+            currentSelection: @escaping () -> Set<SidebarItem>,
+            visibleItems: @escaping () -> [SidebarItem],
+            onCollapseToActive: @escaping () -> Void
+        ) {
+            self.currentSelection = currentSelection
+            self.visibleItems = visibleItems
+            self.onCollapseToActive = onCollapseToActive
+            let center = NotificationCenter.default
+            menuObservers.append(center.addObserver(
+                forName: NSMenu.didBeginTrackingNotification,
+                object: nil,
+                queue: .main
+            ) { [weak self] _ in
+                MainActor.assumeIsolated { self?.menuTrackingDepth += 1 }
+            })
+            menuObservers.append(center.addObserver(
+                forName: NSMenu.didEndTrackingNotification,
+                object: nil,
+                queue: .main
+            ) { [weak self] _ in
+                MainActor.assumeIsolated {
+                    guard let self else { return }
+                    self.menuTrackingDepth = max(0, self.menuTrackingDepth - 1)
+                    if self.menuTrackingDepth == 0 {
+                        self.collapseIfFocusLeftSidebar()
+                    }
+                }
+            })
+        }
+
+        deinit {
+            let center = NotificationCenter.default
+            for observer in menuObservers {
+                center.removeObserver(observer)
+            }
+            if let outlineSelectionObserver {
+                center.removeObserver(outlineSelectionObserver)
+            }
+        }
+
+        func attach(from probe: NSView) {
+            if outlineView == nil || outlineView?.window !== probe.window {
+                if let old = outlineSelectionObserver {
+                    NotificationCenter.default.removeObserver(old)
+                    outlineSelectionObserver = nil
+                }
+                if let found = Self.findOutlineView(near: probe) {
+                    outlineView = found
+                    outlineSelectionObserver = NotificationCenter.default.addObserver(
+                        forName: NSOutlineView.selectionDidChangeNotification,
+                        object: found,
+                        queue: .main
+                    ) { [weak self] _ in
+                        MainActor.assumeIsolated { self?.scheduleReconcile() }
+                    }
+                }
+            }
+            if let window = probe.window, observedWindow !== window {
+                observedWindow = window
+                firstResponderObservation = window.observe(\.firstResponder, options: [.new]) { [weak self] _, _ in
+                    Task { @MainActor [weak self] in
+                        self?.collapseIfFocusLeftSidebar()
+                    }
+                }
+            }
+        }
+
+        func scheduleReconcile() {
+            guard !reconcileScheduled else { return }
+            reconcileScheduled = true
+            DispatchQueue.main.async { [weak self] in
+                guard let self else { return }
+                self.reconcileScheduled = false
+                self.reconcileOutlineSelection()
+            }
+        }
+
+        private func collapseIfFocusLeftSidebar() {
+            guard let window = observedWindow, let outlineView else { return }
+            let responderView = window.firstResponder as? NSView
+            let focusInSidebar = responderView.map { $0 === outlineView || $0.isDescendant(of: outlineView) } ?? false
+            let selection = currentSelection()
+            guard SidebarSelectionReconciliation.shouldCollapseToActive(.init(
+                selectionCount: selection.count,
+                outlineSelectedCount: outlineView.selectedRowIndexes.count,
+                focusInSidebar: focusInSidebar,
+                menuTrackingDepth: menuTrackingDepth,
+                hasAttachedSheet: window.attachedSheet != nil,
+                isInteractive: isInteractive
+            ))
+            else { return }
+            onCollapseToActive()
+            scheduleReconcile()
+        }
+
+        private func reconcileOutlineSelection() {
+            guard let outlineView else { return }
+            let selection = currentSelection()
+            if selection.isEmpty {
+                if !outlineView.selectedRowIndexes.isEmpty {
+                    outlineView.deselectAll(nil)
+                }
+                clearStaleRowHighlights(in: outlineView, keeping: nil)
+                return
+            }
+            guard let targetRow = SidebarSelectionReconciliation.targetOutlineRow(
+                for: selection,
+                visibleItems: visibleItems(),
+                nonGroupRows: Self.nonGroupRows(in: outlineView)
+            )
+            else { return }
+            let desired = IndexSet(integer: targetRow)
+            if outlineView.selectedRowIndexes != desired {
+                outlineView.selectRowIndexes(desired, byExtendingSelection: false)
+            }
+            clearStaleRowHighlights(in: outlineView, keeping: targetRow)
+        }
+
+        private func clearStaleRowHighlights(in outlineView: NSOutlineView, keeping targetRow: Int?) {
+            for row in 0 ..< outlineView.numberOfRows {
+                guard let rowView = outlineView.rowView(atRow: row, makeIfNecessary: false) else { continue }
+                let shouldBeSelected = row == targetRow
+                if rowView.isSelected != shouldBeSelected {
+                    rowView.isSelected = shouldBeSelected
+                }
+            }
+        }
+
+        private static func nonGroupRows(in outlineView: NSOutlineView) -> [Int] {
+            var rows: [Int] = []
+            rows.reserveCapacity(outlineView.numberOfRows)
+            for row in 0 ..< outlineView.numberOfRows {
+                let isGroup = outlineView.item(atRow: row).map {
+                    outlineView.delegate?.outlineView?(outlineView, isGroupItem: $0) ?? false
+                } ?? false
+                if !isGroup {
+                    rows.append(row)
+                }
+            }
+            return rows
+        }
+
+        private static func enclosingSplitView(of view: NSView) -> NSSplitView? {
+            var current = view.superview
+            while let candidate = current {
+                if let splitView = candidate as? NSSplitView {
+                    return splitView
+                }
+                current = candidate.superview
+            }
+            return nil
+        }
+
+        private static func findOutlineView(near probe: NSView) -> NSOutlineView? {
+            let probeSplitView = enclosingSplitView(of: probe)
+            var current: NSView? = probe
+            while let parent = current?.superview {
+                let candidates = outlineViews(in: parent).filter {
+                    enclosingSplitView(of: $0) === probeSplitView
+                }
+                if candidates.count == 1 {
+                    return candidates[0]
+                }
+                if candidates.count > 1 {
+                    let probeFrame = probe.convert(probe.bounds, to: nil)
+                    return candidates.min { lhs, rhs in
+                        frameDistance(of: lhs, to: probeFrame) < frameDistance(of: rhs, to: probeFrame)
+                    }
+                }
+                current = parent
+            }
+            return nil
+        }
+
+        private static func outlineViews(in view: NSView) -> [NSOutlineView] {
+            var found: [NSOutlineView] = []
+            if let outline = view as? NSOutlineView {
+                found.append(outline)
+            }
+            for subview in view.subviews {
+                found.append(contentsOf: outlineViews(in: subview))
+            }
+            return found
+        }
+
+        private static func frameDistance(of outlineView: NSOutlineView, to target: NSRect) -> CGFloat {
+            let host = outlineView.enclosingScrollView ?? outlineView
+            let frame = host.convert(host.bounds, to: nil)
+            return abs(frame.minX - target.minX) + abs(frame.minY - target.minY)
+                + abs(frame.width - target.width) + abs(frame.height - target.height)
         }
     }
 }
