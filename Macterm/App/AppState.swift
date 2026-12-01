@@ -2624,6 +2624,16 @@ final class AppState {
         keyOrFirstWindow?.expandedProjects.insert(projectID)
     }
 
+    /// Collapses every project section in the sidebar of `window`, or of the
+    /// window the user is in.
+    func collapseAllProjects(in window: WindowState? = nil) {
+        guard let target = window ?? keyOrFirstWindow,
+              !target.expandedProjects.isEmpty
+        else { return }
+        target.expandedProjects.removeAll()
+        noteSidebarChanged()
+    }
+
     /// A project per directory, in order, with the last one selected in
     /// `window` (the key window's selection when nil) — what the Finder
     /// service, Open With and a folder dropped on the sidebar all do. Always

@@ -274,6 +274,9 @@ extension AppCommand {
             return { ctx.appState.selectNextProject(projects: ctx.projectStore.projects) }
         case .previousProject:
             return { ctx.appState.selectPreviousProject(projects: ctx.projectStore.projects) }
+        case .collapseAllProjects:
+            guard !ctx.projectStore.projects.isEmpty else { return nil }
+            return { ctx.appState.collapseAllProjects() }
         case .toggleSidebar:
             return { ctx.appState.sidebarVisible.toggle() }
         case .toggleProjectMemory:

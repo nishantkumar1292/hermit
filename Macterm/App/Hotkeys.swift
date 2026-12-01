@@ -22,6 +22,7 @@ enum HotkeyAction: String, CaseIterable, Identifiable {
     case recentTab = "recent_tab"
     case nextProject = "next_project"
     case previousProject = "previous_project"
+    case collapseAllProjects = "collapse_all_projects"
     case nextGlobalTab = "next_global_tab"
     case previousGlobalTab = "previous_global_tab"
     case nextTabInProject = "next_tab_in_project"
@@ -137,6 +138,9 @@ enum HotkeyAction: String, CaseIterable, Identifiable {
         case .recentTab: "ctrl+tab"
         case .nextProject: "cmd+]"
         case .previousProject: "cmd+["
+        // Unbound by default: a palette and menu action that users can bind
+        // in Settings → Keymaps.
+        case .collapseAllProjects: "none"
         // ctrl+]/ctrl+[ drive the project-scoped pair: cycling stops at the
         // project's own tabs, which is what a workspace boundary implies. The
         // cross-project pair keeps the chord's old job but ships unbound —
