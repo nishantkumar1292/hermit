@@ -2408,6 +2408,22 @@
         }
       }
     },
+    "Collapse All Projects" : {
+      "localizations" : {
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "모든 프로젝트 접기"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "折叠所有项目"
+          }
+        }
+      }
+    },
     "Color" : {
       "localizations" : {
         "ko" : {

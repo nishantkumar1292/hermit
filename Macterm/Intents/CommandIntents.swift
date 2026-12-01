@@ -31,6 +31,7 @@ enum MactermKeybind: String, AppEnum {
     case recentTab = "recent_tab"
     case nextProject = "next_project"
     case previousProject = "previous_project"
+    case collapseAllProjects = "collapse_all_projects"
     case nextGlobalTab = "next_global_tab"
     case previousGlobalTab = "previous_global_tab"
     case nextTabInProject = "next_tab_in_project"
@@ -99,6 +100,7 @@ enum MactermKeybind: String, AppEnum {
         .recentTab: "Recent Tab",
         .nextProject: "Next Project",
         .previousProject: "Previous Project",
+        .collapseAllProjects: "Collapse All Projects",
         .nextGlobalTab: "Next Tab",
         .previousGlobalTab: "Previous Tab",
         .nextTabInProject: "Next Tab in Project",

@@ -955,4 +955,11 @@ struct HotkeysTests {
             )
         }
     }
+
+    @Test
+    func collapseAllProjects_is_unbound_by_default_and_maps_to_its_command() {
+        #expect(HotkeyAction.collapseAllProjects.defaultShortcut == "none")
+        #expect(HotkeyRegistry.isUnbound(HotkeyAction.collapseAllProjects.defaultShortcut))
+        #expect(HotkeyAction.collapseAllProjects.appCommand == .collapseAllProjects)
+    }
 }

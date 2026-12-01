@@ -65,6 +65,7 @@ enum AppCommand: String, CaseIterable, Identifiable {
     case saveLayout
     case nextProject
     case previousProject
+    case collapseAllProjects
     // Window
     case toggleSidebar
     case toggleProjectMemory
@@ -155,6 +156,7 @@ enum AppCommand: String, CaseIterable, Identifiable {
         case .saveLayout: "Save Layout"
         case .nextProject: "Next Project"
         case .previousProject: "Previous Project"
+        case .collapseAllProjects: "Collapse All Projects"
         case .toggleSidebar: "Toggle Sidebar"
         case .toggleProjectMemory: "Toggle Project Insights"
         case .toggleToolbar: "Toggle Toolbar"
@@ -224,7 +226,8 @@ enum AppCommand: String, CaseIterable, Identifiable {
              .applyLayout,
              .saveLayout,
              .nextProject,
-             .previousProject: .projects
+             .previousProject,
+             .collapseAllProjects: .projects
         case .toggleSidebar,
              .toggleProjectMemory,
              .toggleToolbar,
@@ -280,6 +283,7 @@ enum AppCommand: String, CaseIterable, Identifiable {
         case .openProject: .openProject
         case .nextProject: .nextProject
         case .previousProject: .previousProject
+        case .collapseAllProjects: .collapseAllProjects
         case .toggleSidebar: .toggleSidebar
         case .toggleProjectMemory: .toggleProjectMemory
         case .toggleToolbar: .toggleToolbar

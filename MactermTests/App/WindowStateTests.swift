@@ -972,6 +972,32 @@ struct WindowStateTests {
     }
 
     @Test
+    func collapsing_all_projects_clears_only_the_key_window_and_keeps_active_project() {
+        let state = makeAppState()
+        let p = Project(name: "p", path: "/tmp", sortOrder: 0)
+        let q = Project(name: "q", path: "/tmp/q", sortOrder: 1)
+        state.restoreSelection(projects: [p, q])
+
+        let key = WindowState(activeProjectID: p.id)
+        key.expandedProjects = [p.id, q.id]
+        let background = WindowState(activeProjectID: q.id)
+        background.expandedProjects = [p.id, q.id]
+        state.registerWindow(key)
+        state.registerWindow(background)
+        state.noteKeyWindow(key)
+
+        state.collapseAllProjects()
+
+        #expect(key.expandedProjects.isEmpty)
+        #expect(key.activeProjectID == p.id)
+        #expect(background.expandedProjects == [p.id, q.id])
+
+        // Calling again while already collapsed is a safe no-op.
+        state.collapseAllProjects()
+        #expect(key.expandedProjects.isEmpty)
+    }
+
+    @Test
     func a_snapshot_saved_before_sections_were_persisted_opens_the_active_project() throws {
         let json = #"{"activeProjectID":null,"sidebarWidth":200,"isKey":true}"#
         let snapshot = try JSONDecoder().decode(WindowSnapshot.self, from: Data(json.utf8))

@@ -223,6 +223,8 @@ struct MactermApp: App {
                     projectStore: projectStore,
                     titleOverride: "Previous Project"
                 )
+                Divider()
+                AppCommandMenuItem(command: .collapseAllProjects, appState: appState, projectStore: projectStore)
             }
         }
 

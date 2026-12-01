@@ -297,4 +297,42 @@ struct CommandSourceTests {
         )
         #expect(!searched.isEnabled) // must remain disabled through the search path
     }
+
+    // MARK: - collapseAllProjects command
+
+    @Test
+    func collapseAllProjects_command_present_and_searchable_when_projects_exist() {
+        let (ctx, _) = makeContext()
+        #expect(findItem(title: AppCommand.collapseAllProjects.title, in: ctx) != nil)
+        #expect(queryItem(title: AppCommand.collapseAllProjects.title, query: "collapse", in: ctx) != nil)
+    }
+
+    @Test
+    func collapseAllProjects_command_absent_when_no_projects() {
+        let (ctx, _) = makeContext(seedProject: false)
+        #expect(findItem(title: AppCommand.collapseAllProjects.title, in: ctx) == nil)
+    }
+
+    @Test
+    func collapseAllProjects_action_collapses_expanded_projects_in_key_window() throws {
+        let (ctx, state) = makeContext()
+        let first = try #require(ctx.projectStore.projects.first)
+        let second = Project(name: "other", path: "/tmp/other", sortOrder: 1)
+        ctx.projectStore.add(second)
+
+        let keyWindow = WindowState(activeProjectID: first.id)
+        keyWindow.expandedProjects = [first.id, second.id]
+        let otherWindow = WindowState(activeProjectID: second.id)
+        otherWindow.expandedProjects = [first.id, second.id]
+        state.registerWindow(keyWindow)
+        state.registerWindow(otherWindow)
+        state.noteKeyWindow(keyWindow)
+
+        let item = try #require(findItem(title: AppCommand.collapseAllProjects.title, in: ctx))
+        item.action()
+
+        #expect(keyWindow.expandedProjects.isEmpty)
+        #expect(keyWindow.activeProjectID == first.id)
+        #expect(otherWindow.expandedProjects == [first.id, second.id])
+    }
 }
