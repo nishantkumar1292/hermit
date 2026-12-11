@@ -105,7 +105,14 @@ struct CommandPalettePanel: View {
     @State
     private var selectedIndex = 0
     @State
-    private var sections: [PaletteSection] = []
+    private var listRows: [PaletteListLayout.Row] = []
+    @State
+    private var flatItems: [PaletteItem] = []
+    /// Identity of the results `LazyVStack`. Increments whenever the row
+    /// structure changes so `LazyVStack` drops stale layout state and removed
+    /// preference frames on macOS 26.
+    @State
+    private var listGeneration = 0
     /// The top screen's listing in flight, read off its scope on every
     /// refresh (`PaletteScope.loading`).
     @State
@@ -165,15 +172,6 @@ struct CommandPalettePanel: View {
     /// instance is the top frame's, kept for as long as the frame is up.
     private var scope: (any PaletteScope)? { windowState.paletteStack.last?.scope }
 
-    private var flatItems: [PaletteItem] { sections.flatMap(\.items) }
-
-    /// `PaletteItem.id → flat index`, built once per body build. Replaces the
-    /// per-row `flatItems.firstIndex(where:)` (O(n) over a freshly-flattened
-    /// array each call → O(n²) across all rows).
-    private var flatIndexByID: [String: Int] {
-        Dictionary(flatItems.enumerated().map { ($0.element.id, $0.offset) }, uniquingKeysWith: { first, _ in first })
-    }
-
     private var placeholderText: String {
         if let scope { return scope.placeholder }
         // Path mode's own test, so a remote spec (`devbox:~/api`) reads as
@@ -199,7 +197,7 @@ struct CommandPalettePanel: View {
                     .focused($isFieldFocused)
                 // A screen refreshing rows it already shows spins here; one
                 // with no rows yet spins in the list instead (one spinner).
-                if loading != nil, !sections.isEmpty {
+                if loading != nil, !listRows.isEmpty {
                     ProgressView()
                         .controlSize(.small)
                 }
@@ -212,72 +210,79 @@ struct CommandPalettePanel: View {
 
             // Results
             ScrollViewReader { proxy in
-                // Build the id→index map ONCE per body, not per row.
-                let indexByID = flatIndexByID
                 ScrollView {
                     VStack(alignment: .leading, spacing: 0) {
                         // The point that each new list scrolls to (see below). It
                         // is above the top padding of the rows, so the padding
                         // shows. Inside the padding, it hid the padding.
                         Color.clear.frame(height: 0).id(Self.listTop)
-                        // Lazy: only the rows in view are built. The empty
-                        // query lists every command, and an eager stack built
-                        // all of them on each open and on the first keystroke.
-                        LazyVStack(alignment: .leading, spacing: 0) {
+                        VStack(alignment: .leading, spacing: 0) {
                             // A screen's notices: centered in the results, and
                             // filling them when there are no rows — a compact
                             // strip above rows an earlier listing left.
                             if let failure {
                                 PaletteFailureNotice(failure: failure) { scope?.retry() }
-                                    .frame(maxWidth: .infinity, minHeight: sections.isEmpty ? noticeHeight : 0)
+                                    .frame(maxWidth: .infinity, minHeight: listRows.isEmpty ? noticeHeight : 0)
                             }
-                            if sections.isEmpty, failure == nil, let loading {
+                            if listRows.isEmpty, failure == nil, let loading {
                                 PaletteLoadingNotice(loading: loading)
                                     .frame(maxWidth: .infinity, minHeight: noticeHeight)
                             }
-                            if sections.isEmpty, failure == nil, loading == nil, !PaletteQuery(raw: query).isEmpty {
+                            if listRows.isEmpty, failure == nil, loading == nil, !PaletteQuery(raw: query).isEmpty {
                                 PaletteNoMatchesNotice()
                                     .frame(maxWidth: .infinity, minHeight: noticeHeight)
                             }
-                            ForEach(Array(sections.enumerated()), id: \.offset) { sectionIndex, section in
-                                if let header = section.header {
-                                    Text(header)
-                                        .font(.system(size: 11, weight: .semibold))
-                                        .foregroundStyle(MactermTheme.fgDim)
-                                        .padding(.horizontal, 14)
-                                        .padding(.top, sectionIndex == 0 ? 8 : 12)
-                                        .padding(.bottom, 4)
-                                }
-                                ForEach(section.items) { item in
-                                    let idx = indexByID[item.id] ?? 0
-                                    Button {
-                                        selectedIndex = idx
-                                        execute(alt: NSEvent.modifierFlags.contains(.option))
-                                    } label: {
-                                        CommandPaletteRow(item: item, isSelected: idx == selectedIndex, optionHeld: optionHeld)
-                                    }
-                                    .buttonStyle(.plain)
-                                    .id(RowScrollTarget(itemID: item.id))
-                                    // Publish each row's Y-extent so a single hover
-                                    // region on the ScrollView can map the pointer to
-                                    // a row. Per-row tracking areas (`.onHover` /
-                                    // `.onContinuousHover`) lag on fast pointer motion;
-                                    // one region with geometry mapping does not.
-                                    .background(
-                                        GeometryReader { geo in
-                                            let frame = geo.frame(in: .named(rowSpace))
-                                            Color.clear.preference(
-                                                key: RowFramesKey.self,
-                                                value: [idx: frame.minY ... frame.maxY]
+                            // Lazy: only the rows in view are built. The empty
+                            // query lists every command, and an eager stack built
+                            // all of them on each open and on the first keystroke.
+                            // Keep one flat `ForEach` and reset the stack identity
+                            // with `listGeneration` when row identities change. On
+                            // macOS 26, nested `ForEach` loops in a `LazyVStack`
+                            // corrupt row frames and hit testing across section
+                            // changes, and a reused `LazyVStack` keeps preference
+                            // frames from removed rows.
+                            if !listRows.isEmpty {
+                                LazyVStack(alignment: .leading, spacing: 0) {
+                                    ForEach(listRows) { row in
+                                        switch row.content {
+                                        case let .header(sectionIndex, title):
+                                            Text(title)
+                                                .font(.system(size: 11, weight: .semibold))
+                                                .foregroundStyle(MactermTheme.fgDim)
+                                                .padding(.horizontal, 14)
+                                                .padding(.top, sectionIndex == 0 ? 8 : 12)
+                                                .padding(.bottom, 4)
+                                        case let .item(idx, item):
+                                            Button {
+                                                selectedIndex = idx
+                                                execute(alt: NSEvent.modifierFlags.contains(.option))
+                                            } label: {
+                                                CommandPaletteRow(item: item, isSelected: idx == selectedIndex, optionHeld: optionHeld)
+                                            }
+                                            .buttonStyle(.plain)
+                                            // Publish each row's Y-extent so a single hover
+                                            // region on the ScrollView can map the pointer to
+                                            // a row. Per-row tracking areas (`.onHover` /
+                                            // `.onContinuousHover`) lag on fast pointer motion;
+                                            // one region with geometry mapping does not.
+                                            .background(
+                                                GeometryReader { geo in
+                                                    let frame = geo.frame(in: .named(rowSpace))
+                                                    Color.clear.preference(
+                                                        key: RowFramesKey.self,
+                                                        value: [idx: frame.minY ... frame.maxY]
+                                                    )
+                                                }
                                             )
                                         }
-                                    )
+                                    }
                                 }
+                                .id(listGeneration)
                             }
                         }
                         // Match the rows' 6pt horizontal inset so the gap above
                         // the first row and below the last equals the side spacing.
-                        .padding(.vertical, Self.listPadding)
+                        .padding(.vertical, PaletteListLayout.listPadding)
                     }
                 }
                 .frame(maxHeight: 340)
@@ -293,6 +298,7 @@ struct CommandPalettePanel: View {
                 .onContinuousHover(coordinateSpace: .named(rowSpace)) { phase in
                     guard case let .active(point) = phase,
                           let idx = rowFrames.first(where: { $0.value.contains(point.y) })?.key,
+                          flatItems.indices.contains(idx),
                           // Mouse drives selection; the tracker lets the
                           // keyboard-nav auto-scroll below skip this change so
                           // the list doesn't move under the cursor.
@@ -433,20 +439,27 @@ struct CommandPalettePanel: View {
     }
 
     private func refresh() {
+        let newSections: [PaletteSection]
         if let scope {
             let context = PaletteContext(appState: appState, projectStore: projectStore)
-            sections = scope.sections(for: PaletteQuery(raw: query), context: context)
+            newSections = scope.sections(for: PaletteQuery(raw: query), context: context)
             loading = scope.loading
             failure = scope.failure
         } else {
-            sections = engine.search(query)
+            newSections = engine.search(query)
             loading = nil
             failure = nil
         }
-        // Never rest the selection on a muted row (e.g. when it's the top
-        // match after a query change), nor past the end of a list that just
-        // got shorter (a screen's redraw, a hover resolved against the old
-        // rows) — Return would have nothing to run.
+        let newRows = PaletteListLayout.flatten(newSections)
+        if PaletteListLayout.shouldResetListIdentity(previous: listRows, next: newRows) {
+            listGeneration += 1
+        }
+        listRows = newRows
+        flatItems = newSections.flatMap(\.items)
+        // Never rest the selection on a muted row (for example, when it is the
+        // top match after a query change), nor past the end of a list that just
+        // got shorter (a screen redraw or a hover resolved against old rows).
+        // Return would have nothing to run.
         if !flatItems.indices.contains(selectedIndex) || !flatItems[selectedIndex].isEnabled,
            let firstEnabled = flatItems.indices.first(where: { flatItems[$0].isEnabled })
         {
@@ -525,60 +538,38 @@ struct CommandPalettePanel: View {
 
     /// The id of the zero-height view at the top of the results.
     private static let listTop = "list-top"
-    /// The list's padding above the first row and below the last.
-    private static let listPadding: CGFloat = 6
 
     /// The height of a notice that fills a list with no rows: the viewport
     /// less the list's padding. A notice of the full viewport height made the
     /// list 12 pt taller than its view, so it scrolled and showed a scroll bar.
     private var noticeHeight: CGFloat {
-        max(0, viewportHeight - 2 * Self.listPadding)
+        max(0, viewportHeight - 2 * PaletteListLayout.listPadding)
     }
 
-    /// Leading/trailing breathing room kept between the selected row and the
-    /// viewport edge when keyboard navigation scrolls it into view.
-    private static let scrollPadding: CGFloat = 8
-
-    /// Scroll just enough to reveal `idx` when it sits within `scrollPadding` of
-    /// an edge, anchoring it that far in from whichever edge it ran toward. A
-    /// row already comfortably inside the viewport is left untouched, so keyboard
-    /// navigation nudges the list instead of re-centering on every move. A row
-    /// with no measured frame yet (the lazy stack has not built it) is off
-    /// screen, on the side the selection moved toward from `old`.
+    /// Scroll just enough to reveal `idx` when it sits past the viewport margin.
+    /// A row already inside the viewport stays put so keyboard navigation nudges
+    /// the list instead of re-centering on every move. A row with no measured
+    /// frame yet is off screen on the side the selection moved toward from `old`.
     private func scrollSelectionIntoView(_ idx: Int, from old: Int, proxy: ScrollViewProxy) {
         guard flatItems.indices.contains(idx) else { return }
-        guard viewportHeight > 0 else {
-            proxy.scrollTo(RowScrollTarget(itemID: flatItems[idx].id))
-            return
+        let viewport = PaletteListLayout.ScrollViewport(
+            itemCount: flatItems.count,
+            rowFrame: rowFrames[idx],
+            viewportHeight: viewportHeight
+        )
+        switch PaletteListLayout.scrollAction(
+            for: idx,
+            from: old,
+            itemID: flatItems[idx].id,
+            in: viewport
+        ) {
+        case .none:
+            break
+        case .top:
+            proxy.scrollTo(Self.listTop, anchor: .top)
+        case let .row(rowID, anchor):
+            proxy.scrollTo(rowID, anchor: anchor)
         }
-        let pad = Self.scrollPadding
-        let towardTop: Bool
-        if let range = rowFrames[idx] {
-            if range.lowerBound < pad {
-                towardTop = true
-            } else if range.upperBound > viewportHeight - pad {
-                towardTop = false
-            } else {
-                // Already comfortably visible — leave it alone.
-                return
-            }
-        } else {
-            towardTop = idx < old
-        }
-        // `scrollTo` aligns the row's anchor fraction to the same fraction of the
-        // viewport, so anchoring `pad` in from an edge leaves that gap.
-        let anchor = UnitPoint(x: 0, y: towardTop ? pad / viewportHeight : 1 - pad / viewportHeight)
-        proxy.scrollTo(RowScrollTarget(itemID: flatItems[idx].id), anchor: anchor)
-    }
-
-    /// A row's scroll id. Its own type, because the sections are keyed by
-    /// their Int offset, and `scrollTo` with a bare row index found the
-    /// section with that offset. It carries the item's id and never the row
-    /// index: an index id replaces the identity of the `ForEach`, and the lazy
-    /// stack then reused the row at that index with the content of an older
-    /// list, so a search showed rows that did not match.
-    private struct RowScrollTarget: Hashable {
-        let itemID: String
     }
 
     /// Run the selected row: its alt action when `alt` and it has one, else
@@ -832,6 +823,140 @@ private struct PaletteFailureNotice: View {
     }
 }
 
+// MARK: - List layout
+
+/// Pure layout and scroll helpers for the results list of `CommandPalettePanel`.
+///
+/// On macOS 26, a `LazyVStack` with nested `ForEach` loops corrupts row frames
+/// and hit testing when items move between sections or reorder across queries.
+/// A single flat `ForEach` also keeps stale preference frames for removed rows
+/// unless the `LazyVStack` gets a new identity when the row structure changes.
+enum PaletteListLayout {
+    /// Padding above the first row and below the last row in the results list.
+    static let listPadding: CGFloat = 6
+    /// Breathing room kept between a scrolled row and the viewport edge.
+    static let scrollPadding: CGFloat = 8
+
+    enum RowID: Hashable {
+        case header(sectionIndex: Int, title: String)
+        case item(index: Int, itemID: String)
+    }
+
+    struct Row: Identifiable {
+        enum Content {
+            case header(sectionIndex: Int, title: String)
+            case item(index: Int, item: PaletteItem)
+        }
+
+        let id: RowID
+        let content: Content
+    }
+
+    enum ScrollAction: Equatable {
+        case none
+        case top
+        case row(RowID, anchor: UnitPoint?)
+    }
+
+    struct ScrollViewport {
+        let itemCount: Int
+        let rowFrame: ClosedRange<CGFloat>?
+        let viewportHeight: CGFloat
+        let listPadding: CGFloat
+        let scrollPadding: CGFloat
+
+        init(
+            itemCount: Int,
+            rowFrame: ClosedRange<CGFloat>?,
+            viewportHeight: CGFloat,
+            listPadding: CGFloat = PaletteListLayout.listPadding,
+            scrollPadding: CGFloat = PaletteListLayout.scrollPadding
+        ) {
+            self.itemCount = itemCount
+            self.rowFrame = rowFrame
+            self.viewportHeight = viewportHeight
+            self.listPadding = listPadding
+            self.scrollPadding = scrollPadding
+        }
+    }
+
+    /// Flattens `sections` into one array of headers and indexed items so the
+    /// results `LazyVStack` renders one `ForEach` instead of nested loops.
+    static func flatten(_ sections: [PaletteSection]) -> [Row] {
+        var rows: [Row] = []
+        var flatIndex = 0
+        for (sectionIndex, section) in sections.enumerated() {
+            if let header = section.header {
+                rows.append(
+                    Row(
+                        id: .header(sectionIndex: sectionIndex, title: header),
+                        content: .header(sectionIndex: sectionIndex, title: header)
+                    )
+                )
+            }
+            for item in section.items {
+                rows.append(
+                    Row(
+                        id: .item(index: flatIndex, itemID: item.id),
+                        content: .item(index: flatIndex, item: item)
+                    )
+                )
+                flatIndex += 1
+            }
+        }
+        return rows
+    }
+
+    /// Returns true when the row count, order, item identities, or section
+    /// headers changed between `previous` and `next`. Updates to subtitles,
+    /// highlights, or enabled state keep the same identities and return false so
+    /// scroll position stays intact.
+    static func shouldResetListIdentity(previous: [Row], next: [Row]) -> Bool {
+        guard previous.count == next.count else { return true }
+        return zip(previous, next).contains { $0.id != $1.id }
+    }
+
+    /// Computes the scroll update needed to reveal `index` during keyboard
+    /// navigation. Leaves rows already inside the viewport margins untouched.
+    /// Uses `listPadding` as the edge threshold for the first and last rows so
+    /// moving onto an edge row at the list boundary does not scroll again.
+    static func scrollAction(
+        for index: Int,
+        from oldIndex: Int,
+        itemID: String,
+        in viewport: ScrollViewport
+    ) -> ScrollAction {
+        guard index >= 0, index < viewport.itemCount else { return .none }
+        let rowID = RowID.item(index: index, itemID: itemID)
+        guard viewport.viewportHeight > 0 else {
+            return index == 0 ? .top : .row(rowID, anchor: nil)
+        }
+        let topThreshold = index == 0 ? max(0, viewport.listPadding - 0.5) : viewport.scrollPadding
+        let bottomThreshold = index == viewport.itemCount - 1 ? max(0, viewport.listPadding - 0.5) : viewport.scrollPadding
+        let towardTop: Bool
+        if let range = viewport.rowFrame {
+            if range.lowerBound < topThreshold {
+                towardTop = true
+            } else if range.upperBound > viewport.viewportHeight - bottomThreshold {
+                towardTop = false
+            } else {
+                return .none
+            }
+        } else {
+            towardTop = index < oldIndex
+        }
+        if index == 0, towardTop {
+            return .top
+        }
+        let edgePadding = towardTop
+            ? viewport.scrollPadding
+            : (index == viewport.itemCount - 1 ? viewport.listPadding : viewport.scrollPadding)
+        let fraction = min(edgePadding / viewport.viewportHeight, 0.5)
+        let anchor = UnitPoint(x: 0, y: towardTop ? fraction : 1 - fraction)
+        return .row(rowID, anchor: anchor)
+    }
+}
+
 // MARK: - Hover geometry
 
 /// Collects each result row's vertical extent (keyed by flat index) so a single
@@ -901,6 +1026,8 @@ private struct CommandPaletteRow: View {
         // Radius is concentric with the palette container (16) minus the 6pt
         // inset below, so the highlight's curve aligns with the palette's edge.
         .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
+        // Keep the full row hit-testable when unselected and `.background` is clear.
+        .contentShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
         .padding(.horizontal, 6)
     }
 
