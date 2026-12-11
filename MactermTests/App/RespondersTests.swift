@@ -62,6 +62,52 @@ struct MainAppResponderTests {
         #expect(fx.state.workspaces[project.id]?.activeTabID != before)
     }
 
+    @Test
+    func cmd_opt_arrows_move_focus_between_split_panes() throws {
+        let fx = makeFixture()
+        let project = Project(name: "proj", path: "/tmp", sortOrder: 0)
+        fx.projects.add(project)
+        fx.state.selectProject(project)
+        let tab = try #require(fx.state.workspaces[project.id]?.activeTab)
+        let leftPaneID = try #require(tab.focusedPaneID)
+
+        #expect(try fx.responder.handle(keyDown(for: .splitRight)) == .handled)
+        let topRightPaneID = try #require(tab.focusedPaneID)
+        #expect(topRightPaneID != leftPaneID)
+
+        #expect(try fx.responder.handle(keyDown(for: .splitDown)) == .handled)
+        let bottomRightPaneID = try #require(tab.focusedPaneID)
+        #expect(bottomRightPaneID != topRightPaneID)
+
+        func arrowEvent(keyCode: UInt16, scalar: Int) throws -> NSEvent {
+            let char = try String(#require(UnicodeScalar(scalar)))
+            return try #require(NSEvent.keyEvent(
+                with: .keyDown,
+                location: .zero,
+                modifierFlags: [.command, .option, .numericPad, .function],
+                timestamp: 0,
+                windowNumber: 0,
+                context: nil,
+                characters: char,
+                charactersIgnoringModifiers: char,
+                isARepeat: false,
+                keyCode: keyCode
+            ))
+        }
+
+        #expect(try fx.responder.handle(arrowEvent(keyCode: 126, scalar: NSUpArrowFunctionKey)) == .handled)
+        #expect(tab.focusedPaneID == topRightPaneID)
+
+        #expect(try fx.responder.handle(arrowEvent(keyCode: 125, scalar: NSDownArrowFunctionKey)) == .handled)
+        #expect(tab.focusedPaneID == bottomRightPaneID)
+
+        #expect(try fx.responder.handle(arrowEvent(keyCode: 123, scalar: NSLeftArrowFunctionKey)) == .handled)
+        #expect(tab.focusedPaneID == leftPaneID)
+
+        #expect(try fx.responder.handle(arrowEvent(keyCode: 124, scalar: NSRightArrowFunctionKey)) == .handled)
+        #expect(tab.focusedPaneID != leftPaneID)
+    }
+
     /// A hidden toolbar takes the traffic lights and the window drag with it,
     /// so its chord must bring the toolbar back from anywhere: it needs no
     /// project and no window.

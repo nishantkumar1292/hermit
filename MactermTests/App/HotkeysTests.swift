@@ -381,6 +381,19 @@ struct HotkeysTests {
     }
 
     @Test
+    func focus_pane_ships_on_cmd_opt_arrow_keys() {
+        #expect(HotkeyAction.focusPaneLeft.defaultShortcut == "cmd+opt+left")
+        #expect(HotkeyAction.focusPaneRight.defaultShortcut == "cmd+opt+right")
+        #expect(HotkeyAction.focusPaneUp.defaultShortcut == "cmd+opt+up")
+        #expect(HotkeyAction.focusPaneDown.defaultShortcut == "cmd+opt+down")
+        #expect(AppCommand.focusLeft.category == .panes)
+        #expect(HotkeyAction.focusPaneLeft.title == "Focus Left")
+        #expect(HotkeyAction.focusPaneRight.title == "Focus Right")
+        #expect(HotkeyAction.focusPaneUp.title == "Focus Up")
+        #expect(HotkeyAction.focusPaneDown.title == "Focus Down")
+    }
+
+    @Test
     func move_tab_and_move_pane_ship_on_the_arrow_keys() {
         #expect(HotkeyAction.moveTabUp.defaultShortcut == "ctrl+left")
         #expect(HotkeyAction.moveTabDown.defaultShortcut == "ctrl+right")

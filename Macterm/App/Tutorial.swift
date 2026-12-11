@@ -183,7 +183,7 @@ enum Tutorial {
         }
     }
 
-    /// The bound chords of a related set, space-separated (`⌘⌃H ⌘⌃J …`) — for
+    /// The bound chords of a related set, space-separated (`⌘⌥← ⌘⌥↓ …`) — for
     /// the directional actions, where four labelled grid cells would say the
     /// same thing four times. nil when none of them is bound.
     private static func chordList(

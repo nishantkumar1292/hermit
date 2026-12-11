@@ -151,19 +151,18 @@ enum HotkeyAction: String, CaseIterable, Identifiable {
         case .previousGlobalTab: "none"
         case .nextTabInProject: "ctrl+]"
         case .previousTabInProject: "ctrl+["
-        case .focusPaneLeft: "cmd+ctrl+h"
-        case .focusPaneDown: "cmd+ctrl+j"
-        case .focusPaneUp: "cmd+ctrl+k"
-        case .focusPaneRight: "cmd+ctrl+l"
+        case .focusPaneLeft: "cmd+opt+left"
+        case .focusPaneDown: "cmd+opt+down"
+        case .focusPaneUp: "cmd+opt+up"
+        case .focusPaneRight: "cmd+opt+right"
         case .nextPane: "none"
         case .previousPane: "none"
         case .resizePaneLeft: "cmd+shift+h"
         case .resizePaneDown: "cmd+shift+j"
         case .resizePaneUp: "cmd+shift+k"
         case .resizePaneRight: "cmd+shift+l"
-        // The arrow row of the same families: ⌃←/⌃→ step the tab through the
-        // sidebar's list (it runs top to bottom), and ⌘⌃ + an arrow moves the
-        // pane the way ⌘⌃ + h/j/k/l moves focus.
+        // ⌃←/⌃→ step the tab through the sidebar's list (it runs top to
+        // bottom), and ⌘⌃ + an arrow moves the pane in that direction.
         case .moveTabUp: "ctrl+left"
         case .moveTabDown: "ctrl+right"
         case .movePaneLeft: "cmd+ctrl+left"
