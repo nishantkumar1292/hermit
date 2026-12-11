@@ -30,6 +30,7 @@ When you hold the Recent Tab chord, `TabSwitcherOverlay` shows one card for each
 - **The overlay sidebar peek is a side panel, the same as the Project Insights panel** (`SidebarOverlayPanel`). It has the same surface (`glassPanel`) and the same corner and inset (`GlassPanelMetrics.sidePanelCornerRadius` and `sidePanelInset`), and it starts below the toolbar. Its hover exit edge counts the inset (`SidebarOverlayMetrics.exitEdge`).
 - **Never attach a SwiftUI tap gesture to a draggable sidebar `List` row** (`SidebarContent`). A child `.onTapGesture` or `TapGesture` makes SwiftUI's cell hosting view consume `mouseDown` before `NSOutlineView` sees it, which stops row drag-and-drop from starting over the title. Inline rename on double-click therefore runs from the list-level `.contextMenu(forSelectionType:menu:primaryAction:)` through `SidebarPresentationState.beginPrimaryActionRename`.
 - **Keep the sidebar `NSOutlineView` aligned with single-row selection** (`SidebarOutlineSelectionSync`, `SidebarSelectionReconciliation`). On macOS 26, SwiftUI updates `NSOutlineView` selection only for available rows, which leaves offscreen rows in `selectedRowIndexes`. Also, multi-selection for bulk actions collapses back to the active row when focus leaves the sidebar outside menu or sheet tracking.
+- **Flatten palette results into one `ForEach` inside `LazyVStack`, and reset the stack identity when row identities change** (`CommandPalettePanel`, `PaletteListLayout.flatten`, `PaletteListLayout.shouldResetListIdentity`). On macOS 26, nested `ForEach` loops inside `LazyVStack` corrupt row frames and hit testing when items move between sections or reorder across queries. Reusing one `LazyVStack` across removals also leaves stale preference frames in `RowFramesKey`. `HoverSelectionTracker` records the pointer location at initialization so a stationary pointer cannot select a row when the palette or tab switcher opens.
 
 - `Macterm/Views/`
   - `MainWindow`.
@@ -38,7 +39,7 @@ When you hold the Recent Tab chord, `TabSwitcherOverlay` shows one card for each
   - `SplitTreeView`, and `AnimatedSplitView` with `SplitLayout`.
   - `TerminalPane` and `TerminalSurface`.
   - `PaneDragDrop`.
-  - `CommandPalette`.
+  - `CommandPalette` (with `PaletteListLayout`) and `HoverSelectionTracker`.
   - `TabSwitcherOverlay` and `TabSwitcherToolbarItem`.
   - `QuickTerminal` (`NSPanel` and a Carbon global hotkey).
   - `DesktopWidgetWindows`.
