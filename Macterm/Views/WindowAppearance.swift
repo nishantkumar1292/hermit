@@ -190,14 +190,149 @@ struct TintCutout {
     }
 }
 
+/// Behind-window Gaussian blur hosted on a Core Animation `CABackdropLayer`.
+///
+/// The plain (non-glass) translucency path used `CGSSetWindowBackgroundBlurRadius`.
+/// On macOS 26, partial window repaints (for example, a sidebar spinner tick or
+/// sidebar hover while the terminal pane is idle) expand the CGS blur dirty rect
+/// past the sidebar by `3 × blurRadius` without padding the backdrop source at
+/// that boundary. The edge darkens and clips sharply, which draws a static
+/// vertical line across the terminal at `sidebarWidth + 3 × blurRadius`.
+///
+/// Moving the blur into a `CABackdropLayer` with `inputNormalizeEdges = true`
+/// puts it in the Core Animation backdrop graph alongside `NSGlassEffectView` and
+/// `NSVisualEffectView`, so partial updates normalize their edges and leave no
+/// seam. When `CABackdropLayer` or `CAFilter` is unavailable, `WindowAppearance`
+/// falls back to `setWindowBackgroundBlur`.
+final class MactermBackdropBlurView: NSView {
+    private static let backdropLayerClass: CALayer.Type? = NSClassFromString("CABackdropLayer") as? CALayer.Type
+    private static let filterClass: NSObject.Type? = NSClassFromString("CAFilter") as? NSObject.Type
+    private static let filterWithTypeSelector = Selector(("filterWithType:"))
+    private static let requiredBackdropSelectors = [
+        Selector(("setWindowServerAware:")),
+        Selector(("setEnabled:")),
+        Selector(("setScale:")),
+        Selector(("setAllowsInPlaceFiltering:")),
+        Selector(("setUsesGlobalGroupNamespace:")),
+    ]
+
+    /// True when the private QuartzCore backdrop layer and Gaussian blur filter
+    /// are present on this macOS version.
+    static let isSupported: Bool = {
+        guard let backdropClass = backdropLayerClass,
+              requiredBackdropSelectors.allSatisfy({ backdropClass.instancesRespond(to: $0) }),
+              makeGaussianBlurFilter(inputRadius: 1) != nil
+        else { return false }
+        return true
+    }()
+
+    /// Maps the 0–100 `Preferences.windowBlurRadius` preference to the
+    /// `gaussianBlur` `inputRadius` in points (`σ`), matching the visual spread
+    /// of `CGSSetWindowBackgroundBlurRadius`.
+    static func gaussianInputRadius(for blurRadius: Int) -> Double {
+        Double(max(0, blurRadius)) * 0.5
+    }
+
+    /// Downsampling factor for the backdrop capture buffer. Small radii stay
+    /// sharp at full or half resolution; larger radii match `NSGlassEffectView`
+    /// (`0.25`) to keep GPU cost low.
+    static func backdropScale(for blurRadius: Int) -> CGFloat {
+        let clamped = max(0, blurRadius)
+        if clamped <= 4 { return 1.0 }
+        if clamped <= 12 { return 0.5 }
+        return 0.25
+    }
+
+    private static func makeGaussianBlurFilter(inputRadius: Double) -> NSObject? {
+        guard let filterClass,
+              filterClass.responds(to: filterWithTypeSelector),
+              let filter = filterClass.perform(filterWithTypeSelector, with: "gaussianBlur")?
+              .takeUnretainedValue() as? NSObject
+        else { return nil }
+        filter.setValue(inputRadius, forKey: "inputRadius")
+        filter.setValue(true, forKey: "inputNormalizeEdges")
+        return filter
+    }
+
+    private var configuredBlurRadius: Int?
+
+    override init(frame frameRect: NSRect) {
+        super.init(frame: frameRect)
+        translatesAutoresizingMaskIntoConstraints = false
+        // Keep `layer.masksToBounds = true` across AppKit layout syncs so
+        // rounded corners (such as desktop widgets) clip the backdrop blur.
+        clipsToBounds = true
+        layerUsesCoreImageFilters = false
+        layerContentsRedrawPolicy = .never
+        wantsLayer = true
+    }
+
+    @available(*, unavailable)
+    required init?(coder _: NSCoder) {
+        fatalError("init(coder:) has not been implemented")
+    }
+
+    override func makeBackingLayer() -> CALayer {
+        guard Self.isSupported, let backdropClass = Self.backdropLayerClass else {
+            return super.makeBackingLayer()
+        }
+        let layer = backdropClass.init()
+        layer.setValue(true, forKey: "windowServerAware")
+        layer.setValue(false, forKey: "allowsInPlaceFiltering")
+        layer.setValue(false, forKey: "usesGlobalGroupNamespace")
+        layer.setValue(false, forKey: "enabled")
+        layer.masksToBounds = true
+        layer.cornerCurve = .continuous
+        return layer
+    }
+
+    /// Sits behind the content view purely to be looked at; never takes a click.
+    override func hitTest(_: NSPoint) -> NSView? {
+        nil
+    }
+
+    func configure(blurRadius: Int, cornerRadius: CGFloat?) {
+        guard Self.isSupported, let layer else {
+            isHidden = true
+            return
+        }
+
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        defer { CATransaction.commit() }
+
+        layer.cornerRadius = cornerRadius ?? 0
+        layer.cornerCurve = .continuous
+
+        let clamped = max(0, blurRadius)
+        guard clamped != configuredBlurRadius else { return }
+        configuredBlurRadius = clamped
+
+        guard clamped > 0 else {
+            isHidden = true
+            layer.setValue(false, forKey: "enabled")
+            layer.filters = nil
+            return
+        }
+
+        isHidden = false
+        layer.setValue(true, forKey: "enabled")
+        layer.setValue(Self.backdropScale(for: clamped), forKey: "scale")
+        if let filter = Self.makeGaussianBlurFilter(inputRadius: Self.gaussianInputRadius(for: clamped)) {
+            layer.filters = [filter]
+        }
+    }
+}
+
 /// The flat tinted backdrop for the plain (non-glass) translucency path.
 ///
 /// The tint used to be `NSWindow.backgroundColor`, which is simpler but cannot
 /// be cut: AppKit draws it beneath the whole window and no view can subtract
-/// from it. A view can be masked, which is the only reason this exists — it
-/// carries the same color at the same opacity, with the CGS blur still behind
-/// it, and mirrors how the glass path installs `MactermGlassView`.
+/// from it. A view can be masked, which is why this exists — it hosts
+/// `MactermBackdropBlurView` under the tinted layer and mirrors how the glass
+/// path installs `MactermGlassView`.
 final class MactermTintBackdropView: NSView {
+    let blurView = MactermBackdropBlurView()
     private let tintView = NSView()
     /// The pane-colored refills of `TintCutout`, above the (masked) tint.
     private let refillView = NSView()
@@ -208,9 +343,19 @@ final class MactermTintBackdropView: NSView {
     init(topOffset: CGFloat) {
         super.init(frame: .zero)
         translatesAutoresizingMaskIntoConstraints = false
+        // Pin the backdrop blur to the window's exact bounds (including the
+        // titlebar area inside `themeFrame`), with no overhang above the top
+        // edge, so edge normalization aligns with the window boundary.
+        addSubview(blurView)
+        NSLayoutConstraint.activate([
+            blurView.topAnchor.constraint(equalTo: topAnchor),
+            blurView.leadingAnchor.constraint(equalTo: leadingAnchor),
+            blurView.bottomAnchor.constraint(equalTo: bottomAnchor),
+            blurView.trailingAnchor.constraint(equalTo: trailingAnchor),
+        ])
         tintView.translatesAutoresizingMaskIntoConstraints = false
         tintView.wantsLayer = true
-        addSubview(tintView)
+        addSubview(tintView, positioned: .above, relativeTo: blurView)
         topConstraint = tintView.topAnchor.constraint(equalTo: topAnchor, constant: topOffset)
         NSLayoutConstraint.activate([
             topConstraint,
@@ -243,7 +388,13 @@ final class MactermTintBackdropView: NSView {
         topConstraint.constant = offset
     }
 
-    func configure(backgroundColor: NSColor, backgroundOpacity: Double, cornerRadius: CGFloat?) {
+    func configure(
+        backgroundColor: NSColor,
+        backgroundOpacity: Double,
+        blurRadius: Int,
+        cornerRadius: CGFloat?
+    ) {
+        blurView.configure(blurRadius: blurRadius, cornerRadius: cornerRadius)
         tintAlpha = rendererQuantizedAlpha(backgroundOpacity)
         tintView.layer?.backgroundColor = backgroundColor
             .withAlphaComponent(tintAlpha)
@@ -445,13 +596,15 @@ enum WindowAppearance {
                 // background itself, and that uncut second layer is what makes
                 // such a pane read near-solid. See `TintCutout`.
                 window.backgroundColor = .clear
-                // Apply blur unconditionally; passing 0 clears any previous blur.
-                setWindowBackgroundBlur(window, radius: blurRadius)
+                // Use the Core Animation backdrop blur when supported; pass 0
+                // to clear any legacy CGS blur so the two do not stack.
+                setWindowBackgroundBlur(window, radius: effectiveCGSBlurRadius(requested: blurRadius))
                 removeGlass(window: window)
                 syncTintBackdrop(
                     window: window,
                     backgroundColor: bg,
                     opacity: opacity,
+                    blurRadius: blurRadius,
                     cornerRadius: windowCornerRadius(window)
                 )
             }
@@ -946,10 +1099,17 @@ enum WindowAppearance {
                 removeTintBackdrop(window: panel)
                 syncGlass(window: panel, backgroundColor: bg, opacity: opacity, cornerRadius: windowCornerRadius(panel))
             } else {
+                let blurRadius = Preferences.shared.windowBlurRadius
                 panel.backgroundColor = .clear
-                setWindowBackgroundBlur(panel, radius: Preferences.shared.windowBlurRadius)
+                setWindowBackgroundBlur(panel, radius: effectiveCGSBlurRadius(requested: blurRadius))
                 removeGlass(window: panel)
-                syncTintBackdrop(window: panel, backgroundColor: bg, opacity: opacity, cornerRadius: windowCornerRadius(panel))
+                syncTintBackdrop(
+                    window: panel,
+                    backgroundColor: bg,
+                    opacity: opacity,
+                    blurRadius: blurRadius,
+                    cornerRadius: windowCornerRadius(panel)
+                )
             }
         } else {
             panel.isOpaque = true
@@ -979,9 +1139,16 @@ enum WindowAppearance {
             removeTintBackdrop(window: panel)
             syncGlass(window: panel, backgroundColor: bg, opacity: opacity, cornerRadius: radius)
         } else {
-            setWindowBackgroundBlur(panel, radius: isTransparent ? Preferences.shared.windowBlurRadius : 0)
+            let blurRadius = isTransparent ? Preferences.shared.windowBlurRadius : 0
+            setWindowBackgroundBlur(panel, radius: effectiveCGSBlurRadius(requested: blurRadius))
             removeGlass(window: panel)
-            syncTintBackdrop(window: panel, backgroundColor: bg, opacity: opacity, cornerRadius: radius)
+            syncTintBackdrop(
+                window: panel,
+                backgroundColor: bg,
+                opacity: opacity,
+                blurRadius: blurRadius,
+                cornerRadius: radius
+            )
         }
         // The shadow follows the window's alpha, which just changed shape.
         panel.invalidateShadow()
@@ -1000,6 +1167,16 @@ enum WindowAppearance {
         backdrop.setPaintRegions(regions.map { $0.fromWindow(into: backdrop) })
     }
 
+    /// The CGS blur radius to apply on the window. Zero when
+    /// `MactermBackdropBlurView` handles the blur in Core Animation; falls back
+    /// to `requested` only when that private backdrop layer is unavailable.
+    static func effectiveCGSBlurRadius(
+        requested: Int,
+        backdropSupported: Bool = MactermBackdropBlurView.isSupported
+    ) -> Int {
+        backdropSupported ? 0 : max(0, requested)
+    }
+
     /// Install (if needed) and configure the flat tinted backdrop for the
     /// non-glass translucency path. Same placement as the glass view: below the
     /// content view, filling the window including the area under the titlebar.
@@ -1007,6 +1184,7 @@ enum WindowAppearance {
         window: NSWindow,
         backgroundColor: NSColor,
         opacity: Double,
+        blurRadius: Int,
         cornerRadius: CGFloat?
     ) {
         guard let contentView = window.contentView, let themeFrame = contentView.superview else { return }
@@ -1027,6 +1205,7 @@ enum WindowAppearance {
         backdrop.configure(
             backgroundColor: backgroundColor,
             backgroundOpacity: opacity,
+            blurRadius: blurRadius,
             cornerRadius: cornerRadius
         )
     }
