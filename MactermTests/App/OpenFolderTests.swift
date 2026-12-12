@@ -1,7 +1,6 @@
 import AppKit
 @testable import Macterm
 import Testing
-import UniformTypeIdentifiers
 
 /// Opening a folder or a text file WITH Macterm (Finder "Open With", a Dock
 /// drop, `open -a Macterm <path>`): the plist declares what LaunchServices may
@@ -208,17 +207,14 @@ struct OpenFolderTests {
         // script opened with Macterm is edited.
         #expect(!types.contains { ($0["LSItemContentTypes"] as? [String])?.contains("public.unix-executable") == true })
 
-        // The extensions name types macOS doesn't know as text — Go, Rust,
-        // TypeScript (which it takes for video) — and each only once.
+        // Other apps can register a source file type as text on this Mac.
+        // Check the fallback list against the app's own list of common text types.
         let extensions = try #require(byName["Source Files"]?["CFBundleTypeExtensions"] as? [String])
-        #expect(Set(extensions).count == extensions.count)
+        let source = Set(extensions.map { $0.lowercased() })
+        #expect(source.count == extensions.count)
+        #expect(source.isDisjoint(with: TextFileDefaults.commonExtensions))
         for ext in ["go", "rs", "ts", "zig"] {
-            #expect(extensions.contains(ext))
-        }
-        // An extension macOS already types as text is covered by public.text.
-        for ext in extensions {
-            let known = UTType(filenameExtension: ext).map { $0.conforms(to: .text) && $0.isDeclared } ?? false
-            #expect(!known, "\(ext) is already public.text")
+            #expect(source.contains(ext))
         }
 
         #expect(info["MDItemKeywords"] as? String == "Terminal")
