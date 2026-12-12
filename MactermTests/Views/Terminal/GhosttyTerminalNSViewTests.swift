@@ -72,6 +72,33 @@ struct GhosttyTerminalNSViewTests {
         #expect(events == ["started", "failed", "finished"])
     }
 
+    @Test
+    func contextMenu_keepsTheClickedLinkWithoutASelection() throws {
+        let view = makeView()
+        let url = "https://example.com/docs?section=1&lang=en#top"
+        let menu = view.contextMenu(link: url)
+        let copy = try #require(menu.item(withTitle: "Copy Link"))
+        #expect(copy.target === view)
+        #expect(copy.isEnabled)
+        #expect(menu.item(withTitle: "Copy") == nil)
+
+        let next = view.contextMenu(link: nil)
+        #expect(next.item(withTitle: "Copy Link") == nil)
+        #expect(next.item(withTitle: "Paste") != nil)
+        let copied = GhosttyCallbacks.captureLink {
+            menu.performActionForItem(at: menu.index(of: copy))
+        }
+        #expect(copied == url)
+    }
+
+    @Test
+    func contextMenu_exposesInvisibleCharactersInLinkTargets() throws {
+        let view = makeView()
+        let menu = view.contextMenu(link: "https://example.org/\u{202E}abc")
+        let copy = try #require(menu.item(withTitle: "Copy Link"))
+        #expect(copy.representedObject as? String == "https://example.org/\\u{202E}abc")
+    }
+
     // MARK: - Context-menu scroll navigation
 
     private typealias Snapshot = GhosttyTerminalNSView.ScrollbarSnapshot

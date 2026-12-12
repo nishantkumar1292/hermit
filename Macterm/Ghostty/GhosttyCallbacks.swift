@@ -215,6 +215,7 @@ final class GhosttyCallbacks: @unchecked Sendable {
             }
             return true
         case GHOSTTY_ACTION_MOUSE_SHAPE:
+            guard Self.linkCapture == nil else { return true }
             // The pointer shape for the current mouse position — I-beam over
             // text, pointing hand over an OSC 8 link, resize arrows for TUI
             // drags. Applied as the scroll view's documentCursor.
@@ -231,6 +232,7 @@ final class GhosttyCallbacks: @unchecked Sendable {
             DispatchQueue.main.async { NSCursor.setHiddenUntilMouseMoves(hidden) }
             return true
         case GHOSTTY_ACTION_MOUSE_OVER_LINK:
+            guard Self.linkCapture == nil else { return true }
             // The URL under the pointer, for the pane's hover banner. Zero
             // length means the pointer left the link. Bytes are len-bounded
             // (not null-terminated) and owned by libghostty for this call.
@@ -782,6 +784,18 @@ final class GhosttyCallbacks: @unchecked Sendable {
         ghostty_surface_complete_clipboard_request(surface, &complete, state)
     }
 
+    /// The C API has no link getter. `copy_url_to_clipboard` sends the URL
+    /// to the clipboard callback before it returns, even with previews off.
+    /// Keep that write and the temporary hover inside this synchronous call.
+    /// Callbacks on other threads still use the normal clipboard.
+    @TaskLocal private static var linkCapture: OSAllocatedUnfairLock<String?>?
+
+    static func captureLink(_ lookup: () -> Void) -> String? {
+        let result = OSAllocatedUnfairLock<String?>(initialState: nil)
+        $linkCapture.withValue(result, operation: lookup)
+        return result.withLock { $0 }
+    }
+
     func writeClipboard(
         content: UnsafePointer<ghostty_clipboard_content_s>?,
         len: UInt,
@@ -814,7 +828,11 @@ final class GhosttyCallbacks: @unchecked Sendable {
         }
     }
 
-    private static func setPasteboardString(_ string: String) {
+    static func setPasteboardString(_ string: String) {
+        if let capture = linkCapture {
+            capture.withLock { $0 = string }
+            return
+        }
         NSPasteboard.general.clearContents()
         NSPasteboard.general.setString(string, forType: .string)
     }
