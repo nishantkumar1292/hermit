@@ -142,63 +142,64 @@ struct AdaptiveIconRendererTests {
 
     /// The real helper, against the test host's own compiled icon. Runs only
     /// where the helper can: macOS 26 or later, in a bundle that has it.
-    @Test
-    func theBundledHelperRendersTheIconOnTheSystemGrid() async throws {
+    @Test(arguments: [AdaptiveIconRequest.Appearance.light, .dark])
+    func theBundledHelperRendersTheIconOnTheSystemGrid(appearance: AdaptiveIconRequest.Appearance) async throws {
         guard #available(macOS 26, *) else { return }
         try #require(
             FileManager.default.isExecutableFile(atPath: AdaptiveIconRenderer.bundledHelperURL.path),
             "the test host has no Contents/Helpers/macterm-icon-renderer"
         )
-        // Each group gets a pure color of its own, so a group that takes
-        // another one's fill (IconRendering changed its order) shows. The
-        // characters, at the bottom, are violet: the screen check below
-        // stays true where they cover it. The glass pane over them is the
-        // screen's own violet, as `AdaptiveIcon.paint` paints it. The cross,
-        // a layer of its own in the pane's group, is green.
+        // IconRendering reads Hermit's groups from bottom to top. Give each
+        // group a distinct color and override only the frame in the shell.
+        let sand = AdaptiveIconRequest.Color(red: 1, green: 1, blue: 0)
+        let shell = AdaptiveIconRequest.Color(red: 0, green: 1, blue: 1)
+        let crab = AdaptiveIconRequest.Color(red: 1, green: 0, blue: 0)
+        let eyes = AdaptiveIconRequest.Color(red: 0, green: 0, blue: 1)
+        let frame = AdaptiveIconRequest.Color(red: 0, green: 1, blue: 0)
         var request = Self.request
-        request.layers = [
-            .init(red: 0.5, green: 0, blue: 1),
-            request.backgroundTop,
-            .init(red: 1, green: 0, blue: 0),
-            .init(red: 0, green: 0, blue: 1),
-        ]
-        request.accents = [.init(
-            group: AdaptiveIcon.crossGroup,
-            element: AdaptiveIcon.crossElement,
-            color: .init(red: 0, green: 1, blue: 0)
-        )]
+        request.appearance = appearance
+        request.backgroundTop = .init(red: 1, green: 0, blue: 1)
+        request.layers = [sand, shell, crab, eyes]
+        request.accents = [.init(group: 1, element: 0, color: frame)]
         let result = await AdaptiveIconRenderer.render(request)
         let png = try result.get()
         let image = try #require(NSBitmapImageRep(data: png))
-        // The body fills 824/1024 of the canvas: the corner is empty, and the
-        // screen inside the frame is the requested dark violet. (180, 180) is
-        // clear of the frame, whose glass macOS 26 draws translucent.
-        let corner = image.colorAt(x: 4, y: 4)?.alphaComponent ?? 1
-        let screen = image.colorAt(x: 180, y: 180)?.usingColorSpace(.sRGB)
-        let onGrid = image.pixelsWide == 256 && image.pixelsHigh == 256 && corner < 0.05
-        let violet = screen.map { $0.alphaComponent > 0.95 && $0.blueComponent > $0.greenComponent } ?? false
-        // One point in each ring, at the top middle: the silver frame blue,
-        // the dark ring red. One point on the cross's upper arm: green.
-        let panes = Self.panePoints.map { point, channel in
-            image.colorAt(x: point.x, y: point.y)?.usingColorSpace(.sRGB).map { Self.dominant($0) == channel && $0.alphaComponent > 0.5 }
-                ?? false
+        try #require(image.pixelsWide == 256 && image.pixelsHigh == 256)
+
+        // Each channel starts at 0 or 1. Allow for light on the glass, but
+        // keep the ranges for those two values separate.
+        let samples: [Sample] = [
+            (128, 40, request.backgroundTop),
+            (128, 214, sand),
+            (130, 95, shell),
+            (128, 169, crab),
+            (116, 132, eyes),
+            (118, 75, frame),
+        ]
+        let colorsMatch = samples.allSatisfy { x, y, expected in
+            guard let color = image.colorAt(x: x, y: y)?.usingColorSpace(.sRGB) else { return false }
+            return color.alphaComponent > 0.95
+                && abs(color.redComponent - expected.red) < 0.35
+                && abs(color.greenComponent - expected.green) < 0.35
+                && abs(color.blueComponent - expected.blue) < 0.35
         }
         // A thrown error reaches the CI log in full, where a comment on
         // #expect does not.
-        if !(onGrid && violet && !panes.contains(false)) { throw RenderSummary(text: Self.describe(image)) }
+        if !Self.onGrid(image) || !colorsMatch { throw RenderSummary(text: Self.describe(image, samples: samples)) }
     }
 
-    private enum Channel { case red, green, blue }
+    private typealias Sample = (x: Int, y: Int, color: AdaptiveIconRequest.Color)
 
-    /// The silver frame (blue) and the dark ring (red) at the top middle, at
-    /// 256 px: the body starts at 25 px, the frame spans its first 10 px and
-    /// the ring the next 11. The cross's upper arm (green) runs down at
-    /// x 597 pt of 1024, 145 px (`scripts/app-icon/frame.swift`).
-    private static let panePoints: [((x: Int, y: Int), Channel)] = [((128, 30), .blue), ((128, 41), .red), ((153, 86), .green)]
-
-    private static func dominant(_ color: NSColor) -> Channel {
-        if color.redComponent > color.greenComponent, color.redComponent > color.blueComponent { return .red }
-        return color.greenComponent > color.blueComponent ? .green : .blue
+    /// The body spans 824 of 1024 pixels, or 25 through 230 on a 256-pixel
+    /// canvas. Allow one pixel at each edge for antialiasing.
+    private static func onGrid(_ image: NSBitmapImageRep) -> Bool {
+        guard (image.colorAt(x: 4, y: 4)?.alphaComponent ?? 1) < 0.05 else { return false }
+        let row = (0 ..< 256).filter { (image.colorAt(x: $0, y: 128)?.alphaComponent ?? 0) > 0.98 }
+        let column = (0 ..< 256).filter { (image.colorAt(x: 128, y: $0)?.alphaComponent ?? 0) > 0.98 }
+        return [row, column].allSatisfy { span in
+            guard let first = span.first, let last = span.last else { return false }
+            return abs(first - 25) <= 1 && abs(last - 230) <= 1
+        }
     }
 
     private struct RenderSummary: Error, CustomStringConvertible {
@@ -208,7 +209,7 @@ struct AdaptiveIconRendererTests {
 
     /// What the render holds, for a failure message: the count and bounds of
     /// the opaque pixels, and the color at a few points.
-    private static func describe(_ image: NSBitmapImageRep) -> String {
+    private static func describe(_ image: NSBitmapImageRep, samples: [Sample]) -> String {
         var opaque = 0
         var bounds = (minX: Int.max, minY: Int.max, maxX: -1, maxY: -1)
         for y in 0 ..< image.pixelsHigh {
@@ -217,7 +218,7 @@ struct AdaptiveIconRendererTests {
                 bounds = (min(bounds.minX, x), min(bounds.minY, y), max(bounds.maxX, x), max(bounds.maxY, y))
             }
         }
-        let samples = [(128, 40), (128, 128), (180, 180), (128, 220), (72, 90), (96, 90), (116, 90)].map { x, y -> String in
+        let colors = samples.map { x, y, _ -> String in
             guard let c = image.colorAt(x: x, y: y)?.usingColorSpace(.sRGB) else { return "(\(x),\(y)) none" }
             return String(
                 format: "(%d,%d) rgba %.2f %.2f %.2f %.2f",
@@ -229,7 +230,7 @@ struct AdaptiveIconRendererTests {
                 c.alphaComponent
             )
         }
-        return "\(image.pixelsWide)x\(image.pixelsHigh), \(opaque) opaque pixels in \(bounds), " + samples.joined(separator: "; ")
+        return "\(image.pixelsWide)x\(image.pixelsHigh), \(opaque) opaque pixels in \(bounds), " + colors.joined(separator: "; ")
     }
 }
 
