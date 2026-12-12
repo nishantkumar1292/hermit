@@ -39,6 +39,21 @@ struct GhosttyCallbacksTests {
     }
 
     @Test
+    func captureLink_returnsOnlyTheURLFromThisLookup() {
+        let url = "https://example.com/한글?q=a%20b"
+        let result = GhosttyCallbacks.captureLink {
+            "text/plain".withCString { mime in
+                (url + "extra").withCString { data in
+                    var item = ghostty_clipboard_content_s(mime: mime, data: data, len: url.utf8.count)
+                    GhosttyCallbacks().writeClipboard(content: &item, len: 1, location: GHOSTTY_CLIPBOARD_STANDARD, confirm: false)
+                }
+            }
+        }
+        #expect(result == url)
+        #expect(GhosttyCallbacks.captureLink {} == nil)
+    }
+
+    @Test
     func plainText_returnsTheString() {
         let pb = makePasteboard()
         pb.declareTypes([.string], owner: nil)

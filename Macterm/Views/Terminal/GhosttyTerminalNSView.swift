@@ -1796,16 +1796,41 @@ final class GhosttyTerminalNSView: NSView {
             return nil
         }
         contextMenuPoint = convert(event.locationInWindow, from: nil)
-        return contextMenu()
+        return contextMenu(link: contextMenuLink(for: event))
     }
 
-    private func contextMenu() -> NSMenu {
+    /// Ask Ghostty for the link at the click before the pointer or the
+    /// terminal output can move. This also gets the target of an OSC 8 link.
+    private func contextMenuLink(for event: NSEvent) -> String? {
+        guard let surface, !ghostty_surface_mouse_captured(surface) else { return nil }
+        let point = mousePoint(from: event)
+        let flags = mods(event)
+        return GhosttyCallbacks.captureLink {
+            // Ghostty checks links on Command-hover and skips repeated
+            // positions. Leave the grid before each move to reset that cache.
+            ghostty_surface_mouse_pos(surface, -1, -1, GHOSTTY_MODS_SUPER)
+            ghostty_surface_mouse_pos(surface, point.x, point.y, GHOSTTY_MODS_SUPER)
+            let action = "copy_url_to_clipboard"
+            _ = ghostty_surface_binding_action(surface, action, UInt(action.utf8.count))
+            ghostty_surface_mouse_pos(surface, -1, -1, flags)
+            ghostty_surface_mouse_pos(surface, point.x, point.y, flags)
+        }
+    }
+
+    func contextMenu(link: String?) -> NSMenu {
         let menu = NSMenu(title: String(localized: "Terminal", comment: "Title of the right-click menu of a pane"))
         // Auto-enabling would override every `isEnabled` below: with no
         // `validateMenuItem` on the target, AppKit enables any item whose target
         // responds to its action, which is what kept Paste enabled on an empty
         // pasteboard. Off, the explicit states (Paste, Jump to Top/Bottom) hold.
         menu.autoenablesItems = false
+        if let link {
+            let copyLink = NSMenuItem(title: String(localized: "Copy Link"), action: #selector(handleCopyLink(_:)), keyEquivalent: "")
+            copyLink.target = self
+            // Show invisible characters in the copied text as in the link preview.
+            copyLink.representedObject = UntrustedURL.escapingUnsafeCharacters(link)
+            menu.addItem(copyLink)
+        }
         if let surface, ghostty_surface_has_selection(surface) {
             let copy = NSMenuItem(title: String(localized: "Copy"), action: #selector(handleCopy), keyEquivalent: "")
             copy.target = self
@@ -1843,6 +1868,12 @@ final class GhosttyTerminalNSView: NSView {
             menu.addItem(zoom)
         }
         return menu
+    }
+
+    @objc
+    private func handleCopyLink(_ sender: NSMenuItem) {
+        guard let link = sender.representedObject as? String else { return }
+        GhosttyCallbacks.setPasteboardString(link)
     }
 
     @objc
