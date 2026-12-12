@@ -145,6 +145,20 @@ struct SidebarPresentationStateTests {
         #expect(state.renameText.isEmpty)
     }
 
+    @Test
+    func losing_focus_on_the_previous_row_cannot_cancel_a_new_rename() {
+        let state = SidebarPresentationState()
+        let tab = SidebarRenameTarget.tab(UUID())
+        let project = SidebarRenameTarget.project(UUID())
+        state.beginRename(tab, text: "")
+        state.beginRename(project, text: "Project")
+
+        #expect(!state.cancelRename(tab))
+        #expect(state.isRenaming(project))
+        #expect(state.renameText == "Project")
+        #expect(state.cancelRename(project))
+    }
+
     /// The flag is one process-wide value (it gates a global retry loop), so
     /// these two set it from a known state and hand it back — a sibling test
     /// that leaves a rename open must not decide whether they pass.
