@@ -15,10 +15,10 @@ For each inline code span in each AGENTS.md:
   file, or another tracked file must name it.
 
 Every other span (a command with spaces, a config line, a chord, a value) is
-not checked. The root AGENTS.md has at most 300 lines. A span in
+not checked. The root AGENTS.md has at most 300 lines and 32 KiB. A span in
 scripts/check-agents-external.txt names code outside this tree and is not
 checked; a line there that no AGENTS.md uses fails. Exit status 1 means that a
-span was not found.
+check failed.
 """
 
 import os
@@ -34,6 +34,8 @@ EXTERNAL = "scripts/check-agents-external.txt"
 SELF = "scripts/check-agents.py"
 # Every session loads the root AGENTS.md, so it stays short.
 ROOT_LINE_LIMIT = 300
+# A 32 KiB instruction limit can cut off rules even when the line count fits.
+ROOT_BYTE_LIMIT = 32 * 1024
 
 IDENT = re.compile(r"[A-Za-z_][A-Za-z0-9_]*")
 CHAIN = re.compile(r"^[A-Za-z_]\w*(\.[A-Za-z_]\w*)*$")
@@ -146,16 +148,19 @@ def main():
             if reason:
                 failures += 1
                 print(f"{path}:{number}: `{span}`: {reason}")
-    with open(os.path.join(ROOT, "AGENTS.md"), encoding="utf-8") as handle:
-        root_lines = handle.read().count("\n")
-    if root_lines > ROOT_LINE_LIMIT:
+    with open(os.path.join(ROOT, "AGENTS.md"), "rb") as handle:
+        root = handle.read()
+    root_lines = len(root.splitlines())
+    if root_lines > ROOT_LINE_LIMIT or len(root) > ROOT_BYTE_LIMIT:
         failures += 1
-        print(f"AGENTS.md: {root_lines} lines, more than {ROOT_LINE_LIMIT}. Move a section to the AGENTS.md of its folder.")
+        print(f"AGENTS.md: {root_lines} lines and {len(root)} bytes. "
+              f"The limits are {ROOT_LINE_LIMIT} lines and {ROOT_BYTE_LIMIT} bytes. "
+              "Move a section to the AGENTS.md of its folder.")
     for name in sorted(external - used):
         failures += 1
         print(f"{EXTERNAL}: `{name}`: no AGENTS.md names it")
     if failures:
-        print(f"{failures} names in AGENTS.md files are not in the tree.", file=sys.stderr)
+        print(f"AGENTS.md checks failed ({failures}).", file=sys.stderr)
         return 1
     print(f"Checked {len(agents)} AGENTS.md files.")
     return 0

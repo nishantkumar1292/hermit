@@ -20,7 +20,12 @@ Closes #
 
 ## Verified
 
-<!-- Say how you checked that this works. Mark each item that applies. -->
+<!-- Follow "Check the user's workflow" in AGENTS.md. Keep each item short. -->
+
+- **Setup** <!-- Name the version and the conditions that mattered. -->
+- **Action** <!-- Give the user's steps and the expected result. -->
+- **Result** <!-- Say what you observed. For a fix, compare the results before and after the change. -->
+- **Gaps** <!-- List any checks that failed or that you could not run. Say why. -->
 
 - [ ] `mise run format`, `mise run lint` and `mise run test` all pass
 - [ ] Ran the change in the app (`mise run run`) and checked the behavior
