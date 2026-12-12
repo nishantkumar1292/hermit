@@ -73,6 +73,13 @@ struct GhosttyTerminalNSViewTests {
     }
 
     @Test
+    func linkLookup_usesShiftOnlyWhenAProgramCapturesTheMouse() {
+        #expect(GhosttyTerminalNSView.linkHoverModifiers(captured: false) == GHOSTTY_MODS_SUPER)
+        let capture = GhosttyTerminalNSView.linkHoverModifiers(captured: true)
+        #expect(capture.rawValue == GHOSTTY_MODS_SUPER.rawValue | GHOSTTY_MODS_SHIFT.rawValue)
+    }
+
+    @Test
     func contextMenu_keepsTheClickedLinkWithoutASelection() throws {
         let view = makeView()
         let url = "https://example.com/docs?section=1&lang=en#top"

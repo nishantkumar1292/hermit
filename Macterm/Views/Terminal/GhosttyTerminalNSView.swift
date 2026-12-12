@@ -1503,6 +1503,7 @@ final class GhosttyTerminalNSView: NSView {
     }
 
     override func rightMouseDragged(with event: NSEvent) {
+        guard !trackingLinkMenu else { return }
         sendMousePos(event)
     }
 
@@ -1561,11 +1562,23 @@ final class GhosttyTerminalNSView: NSView {
         window.makeFirstResponder(self)
     }
 
+    /// AppKit can consume the release while it tracks a menu. Never send a
+    /// program a drag or release for a press that the link menu handled.
+    private var trackingLinkMenu = false
+
     override func rightMouseDown(with event: NSEvent) {
+        trackingLinkMenu = false
         onInteraction?()
         guard let surface else { return super.rightMouseDown(with: event) }
         let pt = mousePoint(from: event)
         ghostty_surface_mouse_pos(surface, pt.x, pt.y, mods(event))
+        // A program with mouse capture consumes the press before AppKit
+        // asks for a menu. Check for a link first and leave other clicks alone.
+        if let menu = capturedLinkMenu(for: event) {
+            trackingLinkMenu = true
+            NSMenu.popUpContextMenu(menu, with: event, for: self)
+            return
+        }
         if ghostty_surface_mouse_button(surface, GHOSTTY_MOUSE_PRESS, GHOSTTY_MOUSE_RIGHT, mods(event)) {
             return
         }
@@ -1574,6 +1587,7 @@ final class GhosttyTerminalNSView: NSView {
     }
 
     override func rightMouseUp(with event: NSEvent) {
+        guard !trackingLinkMenu else { return }
         guard let surface else { return }
         let pt = mousePoint(from: event)
         ghostty_surface_mouse_pos(surface, pt.x, pt.y, mods(event))
@@ -1773,6 +1787,12 @@ final class GhosttyTerminalNSView: NSView {
 
     // MARK: - Context menu
 
+    private func capturedLinkMenu(for event: NSEvent) -> NSMenu? {
+        guard GhosttyApp.shared.rightClickShowsMenu, let link = contextMenuLink(for: event, captured: true) else { return nil }
+        contextMenuPoint = convert(event.locationInWindow, from: nil)
+        return contextMenu(link: link)
+    }
+
     /// AppKit asks for the menu on a right click libghostty didn't consume
     /// (`rightMouseDown` hands those to super) and on a ⌃-click, which it asks
     /// about before any mouse event.
@@ -1796,25 +1816,34 @@ final class GhosttyTerminalNSView: NSView {
             return nil
         }
         contextMenuPoint = convert(event.locationInWindow, from: nil)
-        return contextMenu(link: contextMenuLink(for: event))
+        return contextMenu(link: contextMenuLink(for: event, captured: false))
     }
 
     /// Ask Ghostty for the link at the click before the pointer or the
     /// terminal output can move. This also gets the target of an OSC 8 link.
-    private func contextMenuLink(for event: NSEvent) -> String? {
-        guard let surface, !ghostty_surface_mouse_captured(surface) else { return nil }
+    /// Check once per click. With capture, check before the press. Otherwise
+    /// wait for Ghostty to request the menu.
+    private func contextMenuLink(for event: NSEvent, captured: Bool) -> String? {
+        guard let surface, ghostty_surface_mouse_captured(surface) == captured else { return nil }
         let point = mousePoint(from: event)
         let flags = mods(event)
+        // Shift lets Ghostty check links during mouse capture. Ghostty
+        // still honors programs that explicitly capture Shift.
+        let hover = Self.linkHoverModifiers(captured: captured)
         return GhosttyCallbacks.captureLink {
             // Ghostty checks links on Command-hover and skips repeated
             // positions. Leave the grid before each move to reset that cache.
-            ghostty_surface_mouse_pos(surface, -1, -1, GHOSTTY_MODS_SUPER)
-            ghostty_surface_mouse_pos(surface, point.x, point.y, GHOSTTY_MODS_SUPER)
+            ghostty_surface_mouse_pos(surface, -1, -1, hover)
+            ghostty_surface_mouse_pos(surface, point.x, point.y, hover)
             let action = "copy_url_to_clipboard"
             _ = ghostty_surface_binding_action(surface, action, UInt(action.utf8.count))
             ghostty_surface_mouse_pos(surface, -1, -1, flags)
             ghostty_surface_mouse_pos(surface, point.x, point.y, flags)
         }
+    }
+
+    static func linkHoverModifiers(captured: Bool) -> ghostty_input_mods_e {
+        captured ? ghostty_input_mods_e(rawValue: GHOSTTY_MODS_SUPER.rawValue | GHOSTTY_MODS_SHIFT.rawValue) : GHOSTTY_MODS_SUPER
     }
 
     func contextMenu(link: String?) -> NSMenu {
