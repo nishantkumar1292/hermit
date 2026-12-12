@@ -4,7 +4,24 @@ A macOS terminal emulator built with SwiftUI and libghostty. It has a project-ba
 
 This file is the map: the build, the architecture, the folders and the conventions. Each area has its own `AGENTS.md` with the rules of that area, and it loads when you work in its folder (`CLAUDE.md` is a symlink to it in each folder). A rule has no backstory. The reason for a rule is in the doc comment on the symbol that the rule names and in the PR that introduced it. The git history of the root `AGENTS.md` also has it (the revision from before 2026-09 has the full narratives). When you change a rule, change its doc comment too.
 
-`scripts/check-agents.py` checks that each symbol and path in backticks in an `AGENTS.md` exists in the tree (CI job `Checks / Agents Map`). Run it after you rename or remove a symbol that a file names.
+Before you edit a file, read each `AGENTS.md` from the repository root to that file's folder. Open any missing or incomplete instructions from disk.
+
+The CI job `Checks / Agents Map` checks the size of this file and the symbols and paths in backticks. Run `python3 scripts/check-agents.py` after you change an `AGENTS.md` or rename or remove a symbol that it names.
+
+## Check the user's workflow
+
+**Only report success for a result you observed.** Run the workflow even when the build and unit tests pass.
+
+1. Before you edit, identify the starting conditions, the user's action, and the expected result. Try to reproduce bugs on the unchanged version.
+2. Trace the action from the user's entry point. Identify settings, modes, or other programs that can change which code handles it. If the setup is unknown, use a typical setup and state your assumption.
+3. Before you merge, test the changed version through the same interface under the same conditions. Check the result where the user sees it. A test cannot cover a step that it skips.
+4. If the result differs, find the cause and repeat the check after the fix. If the user reports a failure after a test passed, find what the test missed.
+5. Check that related behavior still works. When practical, add a regression test that fails before the fix and passes after it.
+6. After a requested install, check that the running build contains the change. Repeat the workflow in that build. Report separately what you built, what you installed, and what is running.
+
+If you cannot run the full check safely, run the closest safe check. State what remains untested and why.
+
+Give the conditions, action, observed result, and any gaps in the PR and the final reply. Use the **Verified** section of `.github/pull_request_template.md` even when you create the PR from the CLI.
 
 ## Area files
 
@@ -26,13 +43,13 @@ This file is the map: the build, the architecture, the folders and the conventio
 | `Macterm/Persistence/` | workspaces, projects, layouts |
 | `Macterm/Settings/` | Settings panes |
 | `IconRenderer/` | the adaptive icon and its helper |
-| `server/` (no `AGENTS.md`) | read `Macterm/Server/AGENTS.md` and `Macterm/Protocol/AGENTS.md`; the build key and the macOS attribution are in this file |
+| `server/` (no `AGENTS.md`) | read `Macterm/Server/AGENTS.md` and `Macterm/Protocol/AGENTS.md` |
 | `scripts/` | e2e, older-macOS smoke, session benchmark (the setup rules are in this file) |
 | `scripts/record-demos/` | the demo clips of the website |
 | `.github/` | CI, required checks, releases, the website |
 | `MactermTests/` | unit test conventions |
 
-`server/` has no `AGENTS.md`, because the server build key is the tree hash of `server/`, and a file there changes the key. The key also hashes `protocol/` when that folder exists (it does not exist now). This file has the rules for the build key and for the macOS attribution. The rules for the server code are in `Macterm/Server/AGENTS.md` and `Macterm/Protocol/AGENTS.md`: the host scripts (`server/host/attach.sh` and `install.sh`), `pruneBuilds`, the attention flags (`events.zig`), the cell widths (`terminal.initPaneTerminal`), the messages (`server/src/protocol/messages.zig`) and resume (`ring.zig`). Read those two files before you work in `server/`.
+`server/` has no `AGENTS.md` because a file there changes the server build key. The key also includes `protocol/` when that folder exists. Before you work in `server/`, read both guides in the table. They cover the host scripts (`server/host/attach.sh` and `install.sh`), `pruneBuilds`, the attention flags (`events.zig`), the cell widths (`terminal.initPaneTerminal`), the messages (`server/src/protocol/messages.zig`), and resume (`ring.zig`).
 
 ## Build & Run
 
@@ -65,14 +82,7 @@ Macterm needs macOS 14 or later and Swift 6.0 or later. Liquid glass and some ch
 - **"libghostty" here means `ghostty-internal`**. Upstream marks it "not for external use". `libghostty-vt` (the public library) has no surface API, so it is not a fallback. Treat every `ghostty_*` symbol as a symbol that can change without notice. Pin it, probe it and diff it. Do not assume it.
 - `GhosttyKit.xcframework` and `Macterm/Resources/{ghostty,terminfo}` are artifacts of the `macterm/ghostty` fork. The bundled `zmx` is the build of `server/` at the same commit. Git ignores them. **Run `mise run setup` in every new checkout, including a git worktree**. Never make a symlink to them from another checkout. The presence check of setup would then never refresh them.
 - The GhosttyKit release is **pinned** (`GHOSTTYKIT_TAG` in `scripts/setup.sh`). Setup records it in the stamp `.ghosttykit-tag`, which git ignores. A change of a pin is its own commit that a reviewer can check.
-- **The server has no pin.** `scripts/build-server.sh` builds it for macOS universal and Linux x86_64 and aarch64 (static musl, stripped). That script holds the Zig version and the flags.
-  - The build key is the git tree hash of `server/`, `protocol/` and that script, from the working tree. `zmx version` reports `1.0.1+thdxg.<key>`.
-  - Setup installs the build for the key and records the key in `.server-key`. It takes, in order: `build/server` (CI puts its own build there); a Zig build when those folders have changes that are not committed; the prebuilt `macterm-<key>-<target>.tar.gz` from the `server-prebuilt` release; a Zig build. Every tarball is checked against its `.sha256`.
-  - `.github/workflows/server-build.yml` builds on `macos-15`, because zig cannot link with Xcode 26.4 or later (zig#31658). It takes the prebuilt when it exists. It uploads a new build on `main` and on pull requests from this repository, and never replaces an asset. It removes assets older than 90 days, except the build of main's key.
-  - The release workflows build from the commit, never from a prebuilt.
-  - `build.sh` refuses a bundle whose server is not the build of the tree.
-  - **The app carries a gzip build for every host target** for an install on a host, with no download: `Contents/Resources/server/macterm-<key>-<target>.gz` for `universal-macos`, `x86_64-linux` and `aarch64-linux`. The app reads the build key from the name of the macOS file (`ServerBuilds.bundledKey`); `embed-zmx.sh` names the files with the key of `.server-key`. `setup.sh` makes the Linux files next to `zmx`; `embed-zmx.sh` makes the macOS file from the signed `zmx`, so it has the app's identifier. The app's signature seals all three. `build.sh` refuses a bundle without them or with a macOS file that is not the bundled `zmx`. `build.sh` and `BundledResourcesTests` also check that each Linux file is an ELF binary for its machine.
-- **The zmx fork is upstream v1.0.1 and no longer syncs.** The `DOWNSTREAM.md` on its main names each change by its old patch number (0003 is the leadership claim, 0004 the disclaim, 0010 the foreground report). zmx 1.0 changed the IPC header, so it cannot talk to a session daemon from before 1.0. We measured the 1.0.1 build against a 0.8.1 daemon: `zmx attach` hangs with a blank screen, `zmx kill` hangs, `zmx set` fails, and `zmx ls` lists the session as `err=Unexpected status=unreachable`. A pane whose session an older build started therefore opens blank. Closing the pane does not end that session: the kill hangs and Macterm stops it after 5 s, and the reaper skips an `err=` line. The old daemon and its programs keep running. Remote panes do not use the zmx of a host since 0057: they are sessions of the host's v2 server, and v1 sessions there keep running.
+- The server has no pin. Before you change the server build, packaging, or signing, read `Macterm/Server/AGENTS.md`. It covers the build key, session compatibility, and macOS permissions.
 - If a tree looks stale (a stamp does not match reality), run `rm -rf GhosttyKit.xcframework Macterm/Resources/terminfo && mise run setup`.
 
 ## Architecture
@@ -103,24 +113,6 @@ A `Pane` owns its `GhosttyTerminalNSView`. `TerminalSurface.makeNSView` returns 
 - **`TerminalTab`** is a `SplitNode` tree plus the IDs of the focused pane and the zoomed pane. **`SplitNode`** is `.pane(Pane)` or `.split(SplitBranch)`.
 - **`WindowState`** (`Macterm/App/WindowState.swift`) exists once for each window. It holds the project that the window shows and its tab for each project (`activeTabIDs`). It also holds the width and visibility of the sidebar, and the flags of the palette and sheets. Macterm saves it as `WindowSnapshot`.
 - **`Preferences`** is an observable wrapper for UserDefaults. Never touch `UserDefaults.standard` in app code. Under tests, `Preferences.defaults` resolves to a side suite that Macterm wipes.
-
-### Session daemons and macOS attribution (#419)
-
-macOS attributes work that needs privacy permission (Local Network, TCC) to the *responsible process* of a process. The value is fixed when the process starts, and the process inherits it from its parent.
-
-- Because of this, the whole tree of a pane belonged to the Macterm that created its session. It belonged to nothing after that Macterm quit. Every process that survives becomes responsible for itself. A new start of Macterm that connects again over the zmx socket never attributes it again, because a connect is not a fork.
-- From then on, macOS judged each pane program by its own identity. For anything that Apple did not sign, this meant `EHOSTUNREACH` on the local subnet, with no prompt.
-- The fix is in the zmx fork (change 0004, `daemonize.zig`). On macOS, the session daemon starts itself again with `POSIX_SPAWN_SETEXEC` and `responsibility_spawnattrs_setdisclaim`. It is its own responsible process from the first instant. Every program in the session belongs to **it** for the whole life of the session, whatever happens to the app.
-
-- **The daemon has the signature of the app itself** (`scripts/embed-zmx.sh`). It uses the certificate of the app *and* the bundle identifier of the app. The certificate is the release certificate in CI, and it is ad-hoc on your Mac.
-  - macOS identifies a responsible process by the identifier in its code signature. With the identifier of Macterm, the daemon resolves to the name of Macterm, its usage descriptions and its existing grants for Local Network and TCC. One grant covers the app and every pane.
-  - Any other identifier names a second thing and needs a second grant. Examples: the `zmx` of the release download, which the linker signed, and a separate "Macterm Sessions". We tried the second one. The prompt only said "zmx", because a bare binary has no LaunchServices record that gives it a name.
-  - Xcode never signs a Mach-O again when it copies it into `Resources/`. An ad-hoc daemon would be a new identity at every update.
-  - `build.sh` refuses a release bundle whose zmx is ad-hoc or is not `com.thdxg.macterm`. `BundledResourcesTests` pins the identifier on the zmx of the built bundle. A change in a build phase therefore cannot turn every pane prompt into a prompt for "zmx" in silence.
-- Full Disk Access follows the same attribution. The programs of the daemon satisfy the own TCC requirement of the app (identifier and certificate). They inherit its FDA grant, and this stays true after the first new start.
-- You cannot change responsibility afterwards (`responsibility_set_*` needs a private entitlement). The disclaim exists only as a spawn attribute. This is why the daemon starts itself again in place, and why the fork has no flag for it. The responsible root must *stay* a zmx process. A trampoline that ran the shell with exec would keep the pid, but the identity that macOS evaluates would become the identity of the shell.
-- A session that an older build created keeps its old attribution until you create it again. The fix takes effect for each session.
-- To measure, use `responsibility_get_pid_responsible_for_pid` (a probe in C of ten lines). A Local Network prompt that nobody *answered* denies everything under that responsible process, also platform binaries. A subnet that looks dead can be a dialog that waits.
 
 ## Layout
 
@@ -194,7 +186,7 @@ The GUI text is in three String Catalogs: `Macterm/Localizable.xcstrings` (the a
   - After the merge, move the local `hermit` branch to `origin/main` and delete the local PR branch.
   - The local `main` tracks upstream (`macterm/macterm`), not this fork. Do not push it to `origin`.
   - A build or an install of the app is a separate request. Merge does not include it.
-- Edit `AGENTS.md`. `CLAUDE.md` is a symlink to it in each folder. Put a rule in the `AGENTS.md` of the folder that it is about, and keep this root file under 300 lines. Merge `main` often when you change these files.
+- Edit `AGENTS.md`. `CLAUDE.md` is a symlink to it in each folder. Put each rule in the guide for its folder. Keep the root guide under 300 lines and within 32 KiB. Merge `main` often when you change these files.
 
 ### UI principles
 
