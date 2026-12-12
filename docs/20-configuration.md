@@ -66,7 +66,7 @@ Macterm draws the window chrome itself. It ignores or forces these keys:
 | `split-inherit-working-directory` | The same, for splits. |
 | `font-family` | Also sets the font of the monospaced text in the Macterm UI: commands, paths, logs and keybinds in panels, sheets and Settings. Macterm uses the first family in the list that is installed, with the size and weight of each place. With no installed family, the UI uses the system monospaced font. A `font-family` in a `config-file` include does not change the UI. |
 | `focus-follows-mouse` | `true` focuses the pane under the pointer in the active window, as a click on the pane does. It never takes focus from the command palette, the search bar or a rename field. |
-| `right-click-action` | The default is `context-menu`. Right-click a link in a pane. Select **Copy Link** to copy the destination even if the link shows a different label. |
+| `right-click-action` | The default is `context-menu`. Right-click a link in a pane. Select **Copy Link** to copy the destination even if the link shows a different label. If a program captures the mouse, it still gets right clicks outside links. If it also captures <kbd>Shift</kbd>, it gets all right clicks. |
 | `macos-shortcuts` | Controls access to [Shortcuts](/docs/shortcuts): `ask` (default), `allow` or `deny`. |
 | `macos-icon = custom` and `macos-custom-icon` | Replaces the Dock icon. The value is the absolute path to a PNG, JPEG or ICNS file. Macterm ignores other `macos-icon` values. A custom icon replaces the [adaptive icon](/docs/finder-and-dock#adaptive-icon). |
 | `macos-hidden = always` | Runs Macterm with no Dock icon, no menu bar, and no <kbd>⌘</kbd><kbd>⇥</kbd> entry. See below. |

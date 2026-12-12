@@ -503,6 +503,7 @@ final class GhosttyApp {
         static let tabInheritWorkingDirectory = GhosttyConfigKey.bool("tab-inherit-working-directory")
         static let splitInheritWorkingDirectory = GhosttyConfigKey.bool("split-inherit-working-directory")
         static let focusFollowsMouse = GhosttyConfigKey.bool("focus-follows-mouse")
+        static let rightClickAction = GhosttyConfigKey.tag("right-click-action")
     }
 
     // MARK: - Bell & secure input config (read by GhosttyCallbacks)
@@ -587,6 +588,10 @@ final class GhosttyApp {
     /// each pointer move, so a config reload takes effect at once.
     var focusFollowsMouse: Bool {
         read(Keys.focusFollowsMouse) ?? false
+    }
+
+    var rightClickShowsMenu: Bool {
+        read(Keys.rightClickAction) == "context-menu"
     }
 
     private func loadConfig() -> (ghostty_config_t?, ReloadResult) {

@@ -63,6 +63,17 @@ struct GhosttyConfigKeyTests {
     }
 
     @Test
+    func rightClickAction_distinguishesTheDefaultMenuFromPaste() throws {
+        let key = GhosttyConfigKey.tag("right-click-action")
+        let defaults = try makeConfig("")
+        defer { ghostty_config_free(defaults) }
+        #expect(key.read(from: defaults) == "context-menu")
+        let custom = try makeConfig("right-click-action = paste")
+        defer { ghostty_config_free(custom) }
+        #expect(key.read(from: custom) == "paste")
+    }
+
+    @Test
     func unsetOptionalsAndUnknownKeysReadNil() throws {
         let config = try makeConfig("macos-icon = custom")
         defer { ghostty_config_free(config) }
