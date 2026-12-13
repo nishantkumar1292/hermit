@@ -65,6 +65,16 @@ final class AgentCanvasCoordinator: NSObject {
     @ObservationIgnored
     private var pendingScrollToBottom = false
     @ObservationIgnored
+    private var isDispatchInFlight = false
+    @ObservationIgnored
+    private var queuedSnapshot: CanvasDocumentSnapshot?
+    @ObservationIgnored
+    private var queuedPatch: CanvasBlockPatch?
+    @ObservationIgnored
+    private var cooldownTask: Task<Void, Never>?
+    @ObservationIgnored
+    private var lastFullDocumentDispatchAt: Date?
+    @ObservationIgnored
     private var isTornDown = false
     @ObservationIgnored
     private var configObserver: (any NSObjectProtocol)?
@@ -109,14 +119,21 @@ final class AgentCanvasCoordinator: NSObject {
     }
 
     /// Applies the latest document snapshot, automatically choosing incremental
-    /// block patching during streaming whenever only the tail block changed.
+    /// block patching during streaming whenever only the tail block changed, and
+    /// coalescing updates while a JS bridge dispatch is already in flight.
     func update(snapshot: CanvasDocumentSnapshot) {
         guard !isTornDown else { return }
         mediaHandler.workingDirectory = snapshot.workingDirectory
-        guard snapshot != lastSnapshot else { return }
+        guard snapshot != (queuedSnapshot ?? lastSnapshot) else { return }
 
         guard isReady else {
             pendingSnapshot = snapshot
+            return
+        }
+
+        if isDispatchInFlight {
+            queuedSnapshot = snapshot
+            queuedPatch = nil
             return
         }
 
@@ -124,6 +141,17 @@ final class AgentCanvasCoordinator: NSObject {
             lastSnapshot = snapshot
             dispatchPatch(patch)
         } else {
+            // Respect a brief cooldown between full-document rebuilds so rapid companion
+            // catch-up or live token ticks never starve WebKit's compositor thread.
+            if let lastFull = lastFullDocumentDispatchAt {
+                let elapsed = Date().timeIntervalSince(lastFull)
+                if elapsed < 0.032 {
+                    queuedSnapshot = snapshot
+                    queuedPatch = nil
+                    scheduleCooldownFlush(after: 0.032 - elapsed)
+                    return
+                }
+            }
             lastSnapshot = snapshot
             dispatchDocument(snapshot)
         }
@@ -133,6 +161,12 @@ final class AgentCanvasCoordinator: NSObject {
     func patchStreamingBlock(_ patch: CanvasBlockPatch) {
         guard !isTornDown else { return }
         guard isReady else { return }
+        if isDispatchInFlight {
+            if queuedSnapshot == nil {
+                queuedPatch = patch
+            }
+            return
+        }
         dispatchPatch(patch)
     }
 
@@ -241,6 +275,11 @@ final class AgentCanvasCoordinator: NSObject {
         pendingSnapshot = nil
         pendingTheme = nil
         pendingFindQuery = nil
+        queuedSnapshot = nil
+        queuedPatch = nil
+        isDispatchInFlight = false
+        cooldownTask?.cancel()
+        cooldownTask = nil
         widgetHandler.clear()
     }
 
@@ -392,9 +431,14 @@ final class AgentCanvasCoordinator: NSObject {
     private func dispatchDocument(_ snapshot: CanvasDocumentSnapshot) {
         do {
             let json = try CanvasBridgeCodec.encodeJSONString(snapshot)
+            lastFullDocumentDispatchAt = Date()
+            isDispatchInFlight = true
             callBridgeFunction(
                 "window.HermitCanvas && window.HermitCanvas.setDocument(JSON.parse(payload))",
-                payload: json
+                payload: json,
+                onComplete: { [weak self] in
+                    self?.finishInFlightDispatch()
+                }
             )
         } catch {
             logger.error("failed to encode document snapshot: \(EnglishErrorText.describe(error), privacy: .public)")
@@ -404,12 +448,43 @@ final class AgentCanvasCoordinator: NSObject {
     private func dispatchPatch(_ patch: CanvasBlockPatch) {
         do {
             let json = try CanvasBridgeCodec.encodeJSONString(patch)
+            isDispatchInFlight = true
             callBridgeFunction(
                 "window.HermitCanvas && window.HermitCanvas.patchStreamingBlock(JSON.parse(payload))",
-                payload: json
+                payload: json,
+                onComplete: { [weak self] in
+                    self?.finishInFlightDispatch()
+                }
             )
         } catch {
             logger.error("failed to encode block patch: \(EnglishErrorText.describe(error), privacy: .public)")
+        }
+    }
+
+    private func finishInFlightDispatch() {
+        isDispatchInFlight = false
+        guard !isTornDown, isReady else { return }
+        if let nextSnapshot = queuedSnapshot {
+            queuedSnapshot = nil
+            queuedPatch = nil
+            update(snapshot: nextSnapshot)
+        } else if let nextPatch = queuedPatch {
+            queuedPatch = nil
+            dispatchPatch(nextPatch)
+        }
+    }
+
+    private func scheduleCooldownFlush(after delay: TimeInterval) {
+        guard cooldownTask == nil else { return }
+        let milliseconds = max(16, Int((delay * 1000).rounded(.up)))
+        cooldownTask = Task { @MainActor [weak self] in
+            try? await Task.sleep(for: .milliseconds(milliseconds))
+            guard let self, !self.isTornDown else { return }
+            self.cooldownTask = nil
+            if !self.isDispatchInFlight, let nextSnapshot = self.queuedSnapshot {
+                self.queuedSnapshot = nil
+                self.update(snapshot: nextSnapshot)
+            }
         }
     }
 
@@ -434,8 +509,15 @@ final class AgentCanvasCoordinator: NSObject {
         }
     }
 
-    private func callBridgeFunction(_ body: String, payload: String) {
-        guard let webView = ownedWebView else { return }
+    private func callBridgeFunction(
+        _ body: String,
+        payload: String,
+        onComplete: (@MainActor () -> Void)? = nil
+    ) {
+        guard let webView = ownedWebView else {
+            onComplete?()
+            return
+        }
         webView.callAsyncJavaScript(
             body,
             arguments: ["payload": payload],
@@ -444,6 +526,11 @@ final class AgentCanvasCoordinator: NSObject {
         ) { result in
             if case let .failure(error) = result {
                 logger.error("canvas bridge call failed: \(EnglishErrorText.describe(error), privacy: .public)")
+            }
+            if let onComplete {
+                Task { @MainActor in
+                    onComplete()
+                }
             }
         }
     }
@@ -549,7 +636,12 @@ extension AgentCanvasCoordinator: WKNavigationDelegate, WKUIDelegate {
     func webViewWebContentProcessDidTerminate(_ webView: WKWebView) {
         logger.warning("agent canvas WebContent process terminated; reloading offline shell")
         isReady = false
-        pendingSnapshot = lastSnapshot
+        isDispatchInFlight = false
+        cooldownTask?.cancel()
+        cooldownTask = nil
+        pendingSnapshot = queuedSnapshot ?? lastSnapshot
+        queuedSnapshot = nil
+        queuedPatch = nil
         pendingTheme = lastTheme
         loadOfflineShell(in: webView)
     }

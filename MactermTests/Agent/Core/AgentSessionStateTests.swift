@@ -241,4 +241,41 @@ struct AgentSessionStateTests {
         )))
         #expect(state.revision == revBefore)
     }
+
+    @Test
+    func batch_event_application_coalesces_hundreds_of_events_into_one_revision_bump() {
+        let state = AgentSessionState(harnessKind: .codex, mode: .companionJSONL, workingDirectory: "/repo")
+        let initialRev = state.revision
+        var events: [AgentNormalizedEvent] = [
+            .turnStarted(AgentTurnStartPayload(turnID: "t1", userText: "Inspect codebase")),
+        ]
+        for index in 0 ..< 250 {
+            events.append(.toolCallUpdated(
+                turnID: "t1",
+                toolCall: AgentToolCall(
+                    id: "cmd-\(index)",
+                    name: "commandExecution",
+                    category: .command,
+                    summary: "ls \(index)",
+                    status: .succeeded
+                ),
+                timestamp: Date()
+            ))
+        }
+        events.append(.markdownCompleted(AgentTextBlockPayload(turnID: "t1", blockID: "m1", text: "Done.")))
+
+        state.applyEvent(.batch(events))
+
+        #expect(state.turns.count == 1)
+        #expect(state.turns[0].blocks.count == 251)
+        #expect(state.revision == initialRev + 1)
+    }
+
+    @Test
+    func parse_explicit_resume_session_id_from_cli_command_lines() {
+        #expect(AgentSessionController.parseExplicitResumeSessionID(from: "codex resume 01a26b0b-edb5-7642") == "01a26b0b-edb5-7642")
+        #expect(AgentSessionController.parseExplicitResumeSessionID(from: "claude --resume 50c017d2-b874") == "50c017d2-b874")
+        #expect(AgentSessionController.parseExplicitResumeSessionID(from: "agy --conversation=da9be0cb-3449") == "da9be0cb-3449")
+        #expect(AgentSessionController.parseExplicitResumeSessionID(from: "codex") == nil)
+    }
 }

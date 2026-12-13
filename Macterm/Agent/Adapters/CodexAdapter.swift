@@ -363,25 +363,23 @@ enum CodexProtocolCodec {
             let contentParts = item["content"]?.arrayValue?.compactMap(\.stringValue) ?? []
             let text = (contentParts.isEmpty ? summaryParts : contentParts).joined(separator: "\n\n")
             let summary = summaryParts.first
-            var events: [AgentNormalizedEvent] = []
-            if !text.isEmpty {
-                events.append(.thinkingDelta(AgentThinkingDeltaPayload(
-                    turnID: turnID,
-                    blockID: id,
-                    delta: text,
-                    summary: summary,
-                    timestamp: timestamp
-                )))
-            }
             if isCompleted {
-                events.append(.thinkingCompleted(AgentThinkingCompletedPayload(
+                return [.thinkingCompleted(AgentThinkingCompletedPayload(
                     turnID: turnID,
                     blockID: id,
+                    text: text.isEmpty ? nil : text,
                     summary: summary,
                     timestamp: timestamp
-                )))
+                ))]
             }
-            return events
+            guard !text.isEmpty else { return [] }
+            return [.thinkingDelta(AgentThinkingDeltaPayload(
+                turnID: turnID,
+                blockID: id,
+                delta: text,
+                summary: summary,
+                timestamp: timestamp
+            ))]
 
         case "commandExecution":
             let command = item["command"]?.stringValue ?? "command"
@@ -1006,25 +1004,18 @@ struct CodexRolloutParser {
             let rawParts = item["raw_content"]?.arrayValue?.compactMap(\.stringValue) ?? []
             let text = (rawParts.isEmpty ? summaryParts : rawParts).joined(separator: "\n\n")
             guard !text.isEmpty else { return [] }
-            return [
-                .thinkingDelta(AgentThinkingDeltaPayload(
-                    turnID: turnID,
-                    blockID: id,
-                    delta: text,
-                    summary: summaryParts.first,
-                    timestamp: timestamp
-                )),
-                .thinkingCompleted(AgentThinkingCompletedPayload(
-                    turnID: turnID,
-                    blockID: id,
-                    summary: summaryParts.first,
-                    timestamp: timestamp
-                )),
-            ]
+            return [.thinkingCompleted(AgentThinkingCompletedPayload(
+                turnID: turnID,
+                blockID: id,
+                text: text,
+                summary: summaryParts.first,
+                timestamp: timestamp
+            ))]
 
         case "CommandExecution":
             let cmdParts = item["command"]?.arrayValue?.compactMap(\.stringValue) ?? []
-            let cmd = cmdParts.isEmpty ? (item["command"]?.stringValue ?? "command") : cmdParts.joined(separator: " ")
+            let fullCmd = cmdParts.isEmpty ? (item["command"]?.stringValue ?? "command") : cmdParts.joined(separator: " ")
+            let unwrappedCmd = Self.unwrapShellCommand(parts: cmdParts, fallback: fullCmd)
             let exitCode = item["exit_code"]?.intValue
             let statusStr = item["status"]?.stringValue?.lowercased() ?? "completed"
             let status: AgentWorkStatus = (statusStr == "failed" || (exitCode ?? 0) != 0) ? .failed : .succeeded
@@ -1042,16 +1033,19 @@ struct CodexRolloutParser {
             } else {
                 .command
             }
+            let summary = Self.summarizeRolloutCommand(parsedCmds: parsedCmds, command: unwrappedCmd)
+            let paths = parsedCmds.compactMap { $0["path"]?.stringValue }
             let toolCall = AgentToolCall(
                 id: id,
                 name: "commandExecution",
                 category: category,
-                summary: cmd.count > 72 ? String(cmd.prefix(71)) + "…" : cmd,
-                inputPreview: cmd,
+                summary: summary,
+                inputPreview: fullCmd,
                 outputPreview: item["aggregated_output"]?.stringValue,
                 status: status,
                 durationSeconds: duration,
-                exitCode: exitCode
+                exitCode: exitCode,
+                filePaths: paths
             )
             return [.toolCallUpdated(turnID: turnID, toolCall: toolCall, timestamp: timestamp)]
 
@@ -1145,6 +1139,39 @@ struct CodexRolloutParser {
         }
     }
 
+    private static func unwrapShellCommand(parts: [String], fallback: String) -> String {
+        if parts.count == 3 {
+            let shellName = (parts[0] as NSString).lastPathComponent
+            if ["zsh", "bash", "sh", "fish"].contains(shellName), ["-lc", "-c", "-l"].contains(parts[1]) {
+                return parts[2]
+            }
+        }
+        return fallback
+    }
+
+    private static func summarizeRolloutCommand(parsedCmds: [JSONValue], command: String) -> String {
+        if let first = parsedCmds.first, let type = first["type"]?.stringValue {
+            switch type {
+            case "read":
+                if let path = first["path"]?.stringValue, !path.isEmpty {
+                    return "Read \((path as NSString).lastPathComponent)"
+                }
+            case "list_files":
+                return "Listed \(first["path"]?.stringValue ?? "files")"
+            case "search":
+                return "Searched \(first["query"]?.stringValue ?? "workspace")"
+            default:
+                break
+            }
+        }
+        let firstLine = command
+            .split(whereSeparator: \.isNewline)
+            .first
+            .map(String.init)?
+            .trimmingCharacters(in: .whitespacesAndNewlines) ?? command
+        return firstLine.count > 72 ? String(firstLine.prefix(71)) + "…" : firstLine
+    }
+
     private func parseRolloutTokenUsage(_ obj: JSONValue) -> AgentTokenUsage {
         AgentTokenUsage(
             inputTokens: obj["input_tokens"]?.intValue ?? 0,
@@ -1180,21 +1207,65 @@ enum CodexSessionDiscovery {
     }
 
     /// Finds the most recently active root Codex rollout for `workingDirectory`.
+    /// When `externalSessionID` is provided, matches that exact thread first.
+    /// When `createdAfter` is provided (live Companion CLI launch time), only matches
+    /// threads created at or after `createdAfter - 15s` so a fresh CLI pane never hijacks
+    /// an unrelated session running in another window.
     static func findActiveThread(
         workingDirectory: String,
-        codexHome: String = "\(NSHomeDirectory())/.codex"
+        codexHome: String = "\(NSHomeDirectory())/.codex",
+        externalSessionID: String? = nil,
+        createdAfter: Date? = nil
     ) -> DiscoveredThread? {
         let normalizedCWD = (workingDirectory as NSString).standardizingPath
         let dbPath = (codexHome as NSString).appendingPathComponent("state_5.sqlite")
 
-        let sql = """
-        SELECT id, rollout_path, title, preview, model, attached_thread_parent_id, agent_nickname, agent_role
-        FROM threads
-        WHERE cwd = ? AND archived = 0 AND (attached_thread_parent_id IS NULL OR attached_thread_parent_id = '')
-        ORDER BY recency_at_ms DESC
-        LIMIT 1
-        """
-        let rows = SQLiteReadOnlyStore.query(databasePath: dbPath, sql: sql, bindings: [normalizedCWD])
+        if let externalSessionID, !externalSessionID.isEmpty {
+            let exactSQL = """
+            SELECT id, rollout_path, title, preview, model, attached_thread_parent_id, agent_nickname, agent_role
+            FROM threads
+            WHERE id = ?
+            LIMIT 1
+            """
+            let rows = SQLiteReadOnlyStore.query(databasePath: dbPath, sql: exactSQL, bindings: [externalSessionID])
+            if let row = rows.first, let id = row["id"], let path = row["rollout_path"], !path.isEmpty {
+                return DiscoveredThread(
+                    threadID: id,
+                    rolloutPath: path,
+                    title: row["title"]?.isEmpty == false ? row["title"] : row["preview"],
+                    model: row["model"],
+                    parentThreadID: nil,
+                    agentRole: row["agent_role"],
+                    agentNickname: row["agent_nickname"]
+                )
+            }
+        }
+
+        let minCreatedEpoch: Int? = createdAfter.map { Int($0.timeIntervalSince1970) - 15 }
+        let sql: String
+        let bindings: [String]
+        if let minCreatedEpoch {
+            sql = """
+            SELECT id, rollout_path, title, preview, model, attached_thread_parent_id, agent_nickname, agent_role
+            FROM threads
+            WHERE cwd = ? AND archived = 0
+              AND (attached_thread_parent_id IS NULL OR attached_thread_parent_id = '')
+              AND created_at >= CAST(? AS INTEGER)
+            ORDER BY recency_at_ms DESC
+            LIMIT 1
+            """
+            bindings = [normalizedCWD, String(minCreatedEpoch)]
+        } else {
+            sql = """
+            SELECT id, rollout_path, title, preview, model, attached_thread_parent_id, agent_nickname, agent_role
+            FROM threads
+            WHERE cwd = ? AND archived = 0 AND (attached_thread_parent_id IS NULL OR attached_thread_parent_id = '')
+            ORDER BY recency_at_ms DESC
+            LIMIT 1
+            """
+            bindings = [normalizedCWD]
+        }
+        let rows = SQLiteReadOnlyStore.query(databasePath: dbPath, sql: sql, bindings: bindings)
         if let row = rows.first, let id = row["id"], let path = row["rollout_path"], !path.isEmpty {
             return DiscoveredThread(
                 threadID: id,
@@ -1208,7 +1279,12 @@ enum CodexSessionDiscovery {
         }
 
         // Fallback: scan recent rollout-*.jsonl files by mtime and inspect line 1 session_meta.
-        return scanSessionsDirectory(workingDirectory: normalizedCWD, codexHome: codexHome)
+        return scanSessionsDirectory(
+            workingDirectory: normalizedCWD,
+            codexHome: codexHome,
+            externalSessionID: externalSessionID,
+            createdAfter: createdAfter
+        )
     }
 
     /// Finds child subagent threads spawned by `parentThreadID`.
@@ -1244,9 +1320,15 @@ enum CodexSessionDiscovery {
         }
     }
 
-    private static func scanSessionsDirectory(workingDirectory: String, codexHome: String) -> DiscoveredThread? {
+    private static func scanSessionsDirectory(
+        workingDirectory: String,
+        codexHome: String,
+        externalSessionID: String? = nil,
+        createdAfter: Date? = nil
+    ) -> DiscoveredThread? {
         let sessionsRoot = (codexHome as NSString).appendingPathComponent("sessions")
         guard let enumerator = FileManager.default.enumerator(atPath: sessionsRoot) else { return nil }
+        let cutoff = createdAfter?.addingTimeInterval(-15)
         var candidates: [(path: String, mtime: Date)] = []
         while let relative = enumerator.nextObject() as? String {
             guard relative.hasSuffix(".jsonl"), (relative as NSString).lastPathComponent.hasPrefix("rollout-") else { continue }
@@ -1254,6 +1336,10 @@ enum CodexSessionDiscovery {
             if let attrs = try? FileManager.default.attributesOfItem(atPath: fullPath),
                let mtime = attrs[.modificationDate] as? Date
             {
+                if let cutoff {
+                    let created = (attrs[.creationDate] as? Date) ?? mtime
+                    if created < cutoff { continue }
+                }
                 candidates.append((fullPath, mtime))
             }
         }
@@ -1265,8 +1351,14 @@ enum CodexSessionDiscovery {
                   json["type"]?.stringValue == "session_meta",
                   let cwd = json["payload"]?["cwd"]?.stringValue
             else { continue }
+            let id = json["payload"]?["id"]?.stringValue ?? UUID().uuidString
+            if let externalSessionID, !externalSessionID.isEmpty {
+                if id == externalSessionID {
+                    return DiscoveredThread(threadID: id, rolloutPath: candidate.path)
+                }
+                continue
+            }
             if (cwd as NSString).standardizingPath == workingDirectory {
-                let id = json["payload"]?["id"]?.stringValue ?? UUID().uuidString
                 return DiscoveredThread(threadID: id, rolloutPath: candidate.path)
             }
         }
@@ -1569,7 +1661,9 @@ final class CodexAdapter: AgentAdapter {
             activeThreadID = configuration.externalSessionID
         } else if let discovered = CodexSessionDiscovery.findActiveThread(
             workingDirectory: configuration.workingDirectory,
-            codexHome: codexHome
+            codexHome: codexHome,
+            externalSessionID: configuration.externalSessionID,
+            createdAfter: configuration.processStartDate
         ) {
             rolloutPath = discovered.rolloutPath
             activeThreadID = discovered.threadID
@@ -1593,14 +1687,21 @@ final class CodexAdapter: AgentAdapter {
         companionTailTask?.cancel()
         companionTailTask = Task { [weak self, fileTransport] in
             var parser = CodexRolloutParser()
-            for await line in fileTransport.tailLines(at: rolloutPath, pollInterval: .milliseconds(350)) {
+            for await batch in fileTransport.tailLineBatches(at: rolloutPath, pollInterval: .milliseconds(150)) {
                 guard !Task.isCancelled, let self else { break }
-                let parsed = parser.parseLine(line)
-                for event in parsed {
-                    if case let .sessionMetadata(meta) = event, let extID = meta.externalSessionID {
-                        activeThreadID = extID
+                var batchEvents: [AgentNormalizedEvent] = []
+                batchEvents.reserveCapacity(batch.count)
+                for line in batch {
+                    let parsed = parser.parseLine(line)
+                    for event in parsed {
+                        if case let .sessionMetadata(meta) = event, let extID = meta.externalSessionID {
+                            activeThreadID = extID
+                        }
+                        batchEvents.append(event)
                     }
-                    continuation.yield(event)
+                }
+                if !batchEvents.isEmpty {
+                    continuation.yield(.batch(batchEvents))
                 }
             }
         }

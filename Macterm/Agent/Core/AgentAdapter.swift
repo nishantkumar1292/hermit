@@ -45,6 +45,9 @@ struct AgentAdapterStartConfig {
     var customBinaryPath: String?
     var customArguments: [String]
     var environmentOverrides: [String: String]
+    /// Launch timestamp of the attached foreground CLI process in Companion Mode.
+    /// Prevents auto-attaching to an older session running in another window.
+    var processStartDate: Date?
 
     init(
         workingDirectory: String,
@@ -55,7 +58,8 @@ struct AgentAdapterStartConfig {
         approvalPolicy: AgentApprovalPolicy = .onRequest,
         customBinaryPath: String? = nil,
         customArguments: [String] = [],
-        environmentOverrides: [String: String] = [:]
+        environmentOverrides: [String: String] = [:],
+        processStartDate: Date? = nil
     ) {
         self.workingDirectory = workingDirectory
         self.externalSessionID = externalSessionID
@@ -66,6 +70,7 @@ struct AgentAdapterStartConfig {
         self.customBinaryPath = customBinaryPath
         self.customArguments = customArguments
         self.environmentOverrides = environmentOverrides
+        self.processStartDate = processStartDate
     }
 }
 
@@ -184,6 +189,7 @@ struct AgentThinkingDeltaPayload: Hashable {
 struct AgentThinkingCompletedPayload: Hashable {
     var turnID: String?
     var blockID: String
+    var text: String?
     var summary: String?
     var durationSeconds: Double?
     var timestamp: Date
@@ -191,12 +197,14 @@ struct AgentThinkingCompletedPayload: Hashable {
     init(
         turnID: String? = nil,
         blockID: String,
+        text: String? = nil,
         summary: String? = nil,
         durationSeconds: Double? = nil,
         timestamp: Date = Date()
     ) {
         self.turnID = turnID
         self.blockID = blockID
+        self.text = text
         self.summary = summary
         self.durationSeconds = durationSeconds
         self.timestamp = timestamp
@@ -263,6 +271,7 @@ enum AgentNormalizedEvent {
     case totalTokenUsageUpdated(turnID: String?, turnUsage: AgentTokenUsage?, sessionTotal: AgentTokenUsage)
     case turnCompleted(AgentTurnCompletionPayload)
     case runStateChanged(AgentRunState)
+    case batch([AgentNormalizedEvent])
 }
 
 /// Errors thrown by harness adapters, always carrying English descriptions for logs.

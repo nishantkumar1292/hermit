@@ -351,4 +351,51 @@ struct ClaudeCodeAdapterTests {
         #expect(found.first { $0.id == "tu_stale" }?.status == .done)
         #expect(found.first { $0.id == "tu_live" }?.status == .running)
     }
+
+    @Test
+    func claude_native_stream_events_reconcile_with_final_assistant_message_without_duplicating_blocks() {
+        var parser = ClaudeEventParser()
+        let state = AgentSessionState(harnessKind: .claude, mode: .nativeProtocol, workingDirectory: "/repo")
+        state.beginTurn(userText: "Explain streaming")
+
+        let lines = [
+            #"{"type":"stream_event","event":{"type":"message_start","message":{"id":"msg_stream_1","model":"claude-opus-4-6"}}}"#,
+            #"{"type":"stream_event","event":{"type":"content_block_start","index":0,"content_block":{"type":"thinking"}}}"#,
+            """
+            {"type":"stream_event","event":{"type":"content_block_delta","index":0,\
+            "delta":{"type":"thinking_delta","thinking":"Planning"}}}
+            """,
+            #"{"type":"stream_event","event":{"type":"content_block_stop","index":0}}"#,
+            #"{"type":"stream_event","event":{"type":"content_block_start","index":1,"content_block":{"type":"text"}}}"#,
+            """
+            {"type":"stream_event","event":{"type":"content_block_delta","index":1,\
+            "delta":{"type":"text_delta","text":"Streamed "}}}
+            """,
+            """
+            {"type":"stream_event","event":{"type":"content_block_delta","index":1,\
+            "delta":{"type":"text_delta","text":"smoothly."}}}
+            """,
+            """
+            {"type":"assistant","uuid":"a1","message":{"id":"msg_stream_1","model":"claude-opus-4-6","role":"assistant",\
+            "content":[{"type":"thinking","thinking":"Planning"},{"type":"text","text":"Streamed smoothly."}]}}
+            """,
+        ]
+        for line in lines {
+            for event in parser.parseLine(line) {
+                state.applyEvent(event)
+            }
+        }
+
+        let blocks = state.turns[0].blocks
+        let thinkingCount = blocks.count {
+            if case .thinking = $0.content { return true }
+            return false
+        }
+        let markdownBlocks = blocks.compactMap { block -> String? in
+            if case let .markdown(text) = block.content { return text }
+            return nil
+        }
+        #expect(thinkingCount == 1)
+        #expect(markdownBlocks == ["Streamed smoothly."])
+    }
 }

@@ -77,14 +77,7 @@ final class AgentSessionController: Identifiable {
         isStarted = true
         await refreshSkillsAndCommands()
 
-        let startConfig = AgentAdapterStartConfig(
-            workingDirectory: state.workingDirectory,
-            externalSessionID: state.externalSessionID,
-            transcriptPath: state.transcriptPath,
-            modelName: state.modelName,
-            reasoningEffort: state.reasoningEffort,
-            approvalPolicy: state.approvalPolicy
-        )
+        let startConfig = makeStartConfig(forCompanion: state.mode != .nativeProtocol)
 
         if state.mode == .nativeProtocol {
             let adapter = adapterFactory(state.harnessKind, .nativeProtocol, ptyBridge)
@@ -115,14 +108,7 @@ final class AgentSessionController: Identifiable {
         isStarted = true
         await refreshSkillsAndCommands()
 
-        let startConfig = AgentAdapterStartConfig(
-            workingDirectory: state.workingDirectory,
-            externalSessionID: state.externalSessionID,
-            transcriptPath: state.transcriptPath,
-            modelName: state.modelName,
-            reasoningEffort: state.reasoningEffort,
-            approvalPolicy: state.approvalPolicy
-        )
+        let startConfig = makeStartConfig(forCompanion: true)
         await startCompanionWithFallback(startConfig: startConfig)
         startPTYMonitorLoop()
     }
@@ -307,14 +293,7 @@ final class AgentSessionController: Identifiable {
 
         // Auto-upgrade from PTY fallback to live JSONL companion once a structured session log appears.
         if state.mode == .companionPTYFallback, state.harnessKind.supportsCompanionJSONL {
-            let startConfig = AgentAdapterStartConfig(
-                workingDirectory: state.workingDirectory,
-                externalSessionID: state.externalSessionID,
-                transcriptPath: state.transcriptPath,
-                modelName: state.modelName,
-                reasoningEffort: state.reasoningEffort,
-                approvalPolicy: state.approvalPolicy
-            )
+            let startConfig = makeStartConfig(forCompanion: true)
             let candidate = adapterFactory(state.harnessKind, .companionJSONL, bridge)
             do {
                 try await candidate.start(configuration: startConfig)
@@ -474,31 +453,37 @@ final class AgentSessionController: Identifiable {
             switch harness {
             case .codex:
                 var parser = CodexRolloutParser()
-                for await line in transport.tailLines(at: transcriptPath, pollInterval: .milliseconds(350)) {
+                for await batch in transport.tailLineBatches(at: transcriptPath, pollInterval: .milliseconds(350)) {
                     guard !Task.isCancelled, let nestedSession else { break }
-                    for event in parser.parseLine(line) {
-                        nestedSession.applyEvent(event)
+                    var events: [AgentNormalizedEvent] = []
+                    for line in batch {
+                        events.append(contentsOf: parser.parseLine(line))
                     }
+                    nestedSession.applyEvents(events)
                     subagent?.stepCount = nestedSession.turns.reduce(0) { $0 + $1.blocks.count }
                 }
 
             case .claude:
                 var parser = ClaudeEventParser()
-                for await line in transport.tailLines(at: transcriptPath, pollInterval: .milliseconds(350)) {
+                for await batch in transport.tailLineBatches(at: transcriptPath, pollInterval: .milliseconds(350)) {
                     guard !Task.isCancelled, let nestedSession else { break }
-                    for event in parser.parseLine(line) {
-                        nestedSession.applyEvent(event)
+                    var events: [AgentNormalizedEvent] = []
+                    for line in batch {
+                        events.append(contentsOf: parser.parseLine(line))
                     }
+                    nestedSession.applyEvents(events)
                     subagent?.stepCount = nestedSession.turns.reduce(0) { $0 + $1.blocks.count }
                 }
 
             case .antigravity:
                 var parser = AntigravityTranscriptParser()
-                for await line in transport.tailLines(at: transcriptPath, pollInterval: .milliseconds(350)) {
+                for await batch in transport.tailLineBatches(at: transcriptPath, pollInterval: .milliseconds(350)) {
                     guard !Task.isCancelled, let nestedSession else { break }
-                    for event in parser.parseLine(line) {
-                        nestedSession.applyEvent(event)
+                    var events: [AgentNormalizedEvent] = []
+                    for line in batch {
+                        events.append(contentsOf: parser.parseLine(line))
                     }
+                    nestedSession.applyEvents(events)
                     subagent?.stepCount = nestedSession.turns.reduce(0) { $0 + $1.blocks.count }
                 }
 
@@ -507,6 +492,49 @@ final class AgentSessionController: Identifiable {
                 break
             }
         }
+    }
+
+    private func makeStartConfig(forCompanion: Bool) -> AgentAdapterStartConfig {
+        let resumeIDFromCommand = forCompanion
+            ? Self.parseExplicitResumeSessionID(from: ptyBridge?.foregroundCommand())
+            : nil
+        let effectiveExternalID = state.externalSessionID ?? resumeIDFromCommand
+        let processStartDate: Date? = if forCompanion, effectiveExternalID == nil, state.transcriptPath == nil {
+            ptyBridge?.foregroundProcessStartDate()
+        } else {
+            nil
+        }
+        return AgentAdapterStartConfig(
+            workingDirectory: state.workingDirectory,
+            externalSessionID: effectiveExternalID,
+            transcriptPath: state.transcriptPath,
+            modelName: state.modelName,
+            reasoningEffort: state.reasoningEffort,
+            approvalPolicy: state.approvalPolicy,
+            processStartDate: processStartDate
+        )
+    }
+
+    /// Extracts an explicit session ID passed via `--resume <id>`, `-r <id>`, `--conversation <id>`, or `codex resume <id>`.
+    static func parseExplicitResumeSessionID(from command: String?) -> String? {
+        guard let command, !command.isEmpty else { return nil }
+        let tokens = command.split(whereSeparator: \.isWhitespace).map(String.init)
+        for index in tokens.indices {
+            let token = tokens[index]
+            if ["--resume", "-r", "--conversation", "resume"].contains(token), index + 1 < tokens.count {
+                let candidate = tokens[index + 1]
+                if !candidate.hasPrefix("-"), candidate.count >= 8 {
+                    return candidate
+                }
+            }
+            for prefix in ["--resume=", "--conversation="] where token.hasPrefix(prefix) {
+                let candidate = String(token.dropFirst(prefix.count))
+                if candidate.count >= 8 {
+                    return candidate
+                }
+            }
+        }
+        return nil
     }
 
     private static func defaultAdapterFactory(fileTransport: any FileTailTransport) -> AgentAdapterFactory {

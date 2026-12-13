@@ -30,6 +30,24 @@ protocol FileTailTransport: Sendable {
     func modificationDate(at path: String) -> Date?
     func listDirectory(at path: String) -> [String]
     func tailLines(at path: String, pollInterval: Duration) -> AsyncStream<String>
+    func tailLineBatches(at path: String, pollInterval: Duration) -> AsyncStream<[String]>
+}
+
+extension FileTailTransport {
+    func tailLineBatches(at path: String, pollInterval: Duration = .milliseconds(350)) -> AsyncStream<[String]> {
+        AsyncStream { continuation in
+            let task = Task {
+                for await line in tailLines(at: path, pollInterval: pollInterval) {
+                    guard !Task.isCancelled else { break }
+                    continuation.yield([line])
+                }
+                continuation.finish()
+            }
+            continuation.onTermination = { _ in
+                task.cancel()
+            }
+        }
+    }
 }
 
 /// Non-invasive bridge to a live Hermit terminal pane for Companion Mode and PTY fallback.
@@ -52,6 +70,14 @@ protocol PTYBridgeTransport: AnyObject {
     func workingDirectory() -> String?
     /// Full command line of the foreground process, or nil when idle at a shell prompt.
     func foregroundCommand() -> String?
+    /// Start timestamp of the foreground process, used to avoid attaching Companion Mode to an older session from another window.
+    func foregroundProcessStartDate() -> Date?
+}
+
+extension PTYBridgeTransport {
+    func foregroundProcessStartDate() -> Date? {
+        nil
+    }
 }
 
 /// Resolves installed CLI binaries across GUI and shell `PATH` locations.
@@ -297,14 +323,18 @@ final class LocalProcessTransport: ProcessTransport, @unchecked Sendable {
 
     private static func extractLines(from buffer: inout Data) -> [String] {
         var lines: [String] = []
-        while let newlineIndex = buffer.firstIndex(of: 0x0A) {
-            let lineData = buffer[..<newlineIndex]
+        var scanStart = buffer.startIndex
+        while let newlineIndex = buffer[scanStart...].firstIndex(of: 0x0A) {
+            let lineData = buffer[scanStart ..< newlineIndex]
             var line = String(decoding: lineData, as: UTF8.self)
             if line.hasSuffix("\r") {
                 line.removeLast()
             }
             lines.append(line)
-            buffer.removeSubrange(...newlineIndex)
+            scanStart = buffer.index(after: newlineIndex)
+        }
+        if scanStart > buffer.startIndex {
+            buffer.removeSubrange(..<scanStart)
         }
         return lines
     }
@@ -330,6 +360,23 @@ final class LocalFileTailTransport: FileTailTransport, Sendable {
     }
 
     func tailLines(at path: String, pollInterval: Duration = .milliseconds(350)) -> AsyncStream<String> {
+        AsyncStream { continuation in
+            let task = Task {
+                for await batch in tailLineBatches(at: path, pollInterval: pollInterval) {
+                    guard !Task.isCancelled else { break }
+                    for line in batch {
+                        continuation.yield(line)
+                    }
+                }
+                continuation.finish()
+            }
+            continuation.onTermination = { _ in
+                task.cancel()
+            }
+        }
+    }
+
+    func tailLineBatches(at path: String, pollInterval: Duration = .milliseconds(350)) -> AsyncStream<[String]> {
         AsyncStream { continuation in
             let queue = DispatchQueue(label: "com.thdxg.hermit.filetail.\(UUID().uuidString)", qos: .utility)
             let state = TailSessionState(path: path, continuation: continuation)
@@ -375,12 +422,12 @@ final class LocalFileTailTransport: FileTailTransport, Sendable {
 
 private final class TailSessionState: @unchecked Sendable {
     let path: String
-    let continuation: AsyncStream<String>.Continuation
+    let continuation: AsyncStream<[String]>.Continuation
     private var offset: UInt64 = 0
     private var partialBuffer = Data()
     private var lastInode: UInt64?
 
-    init(path: String, continuation: AsyncStream<String>.Continuation) {
+    init(path: String, continuation: AsyncStream<[String]>.Continuation) {
         self.path = path
         self.continuation = continuation
     }
@@ -431,16 +478,25 @@ private final class TailSessionState: @unchecked Sendable {
             offset += UInt64(chunk.count)
             partialBuffer.append(chunk)
 
-            while let newlineIndex = partialBuffer.firstIndex(of: 0x0A) {
-                let lineData = partialBuffer[..<newlineIndex]
+            // Linear O(N) scan with a single trailing subrange trim instead of O(N^2) prefix removal.
+            var batch: [String] = []
+            var scanStart = partialBuffer.startIndex
+            while let newlineIndex = partialBuffer[scanStart...].firstIndex(of: 0x0A) {
+                let lineData = partialBuffer[scanStart ..< newlineIndex]
                 var line = String(decoding: lineData, as: UTF8.self)
                 if line.hasSuffix("\r") {
                     line.removeLast()
                 }
-                partialBuffer.removeSubrange(...newlineIndex)
                 if !line.isEmpty {
-                    continuation.yield(line)
+                    batch.append(line)
                 }
+                scanStart = partialBuffer.index(after: newlineIndex)
+            }
+            if scanStart > partialBuffer.startIndex {
+                partialBuffer.removeSubrange(..<scanStart)
+            }
+            if !batch.isEmpty {
+                continuation.yield(batch)
             }
         } catch {
             logger.debug("tail read failed for \(self.path, privacy: .public): \(EnglishErrorText.describe(error), privacy: .public)")

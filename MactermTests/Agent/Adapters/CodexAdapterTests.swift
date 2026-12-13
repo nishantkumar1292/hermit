@@ -474,4 +474,80 @@ struct CodexAdapterTests {
         #expect(state.totalTokenUsage.inputTokens == 15400)
         #expect(state.totalTokenUsage.outputTokens == 780)
     }
+
+    @Test
+    func codex_session_discovery_ignores_older_rollouts_when_created_after_filter_is_set() throws {
+        let root = FileManager.default.temporaryDirectory
+            .appendingPathComponent("codex-discovery-\(UUID().uuidString)", isDirectory: true)
+        let sessionsDir = root.appendingPathComponent("sessions/2026/12/13", isDirectory: true)
+        try FileManager.default.createDirectory(at: sessionsDir, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: root) }
+
+        let oldFile = sessionsDir.appendingPathComponent("rollout-2026-12-12T21-47-53-old-thread.jsonl")
+        let meta = #"{"timestamp":"2026-12-12T21:47:53Z","type":"session_meta","payload":{"id":"thr_old","cwd":"/repo/troos"}}"#
+        try (meta + "\n").write(to: oldFile, atomically: true, encoding: .utf8)
+        let oldDate = Date(timeIntervalSinceNow: -3600)
+        try FileManager.default.setAttributes([
+            .creationDate: oldDate,
+            .modificationDate: oldDate,
+        ], ofItemAtPath: oldFile.path)
+
+        // Fresh process launched now must NOT hijack an hour-old session from another window.
+        let filtered = CodexSessionDiscovery.findActiveThread(
+            workingDirectory: "/repo/troos",
+            codexHome: root.path,
+            createdAfter: Date()
+        )
+        #expect(filtered == nil)
+
+        // Explicit externalSessionID lookup still resolves the older rollout.
+        let explicit = CodexSessionDiscovery.findActiveThread(
+            workingDirectory: "/repo/troos",
+            codexHome: root.path,
+            externalSessionID: "thr_old",
+            createdAfter: nil
+        )
+        #expect(explicit?.threadID == "thr_old")
+    }
+
+    @Test
+    func codex_reasoning_completion_does_not_duplicate_streamed_deltas_and_rollout_unwraps_shell_commands() throws {
+        let state = AgentSessionState(harnessKind: .codex, workingDirectory: "/repo")
+        let notifications: [(String, String)] = [
+            ("turn/started", #"{"threadId":"thr_1","turn":{"id":"t1","status":"inProgress","items":[]}}"#),
+            ("item/reasoning/summaryTextDelta", #"{"threadId":"thr_1","turnId":"t1","itemId":"r1","delta":"Checking "}"#),
+            ("item/reasoning/summaryTextDelta", #"{"threadId":"thr_1","turnId":"t1","itemId":"r1","delta":"tests"}"#),
+            (
+                "item/completed",
+                #"{"threadId":"thr_1","turnId":"t1","item":{"id":"r1","type":"reasoning","summary":["Checking tests"]}}"#
+            ),
+        ]
+        for (method, raw) in notifications {
+            let params = try #require(JSONValue.parse(raw))
+            for event in CodexProtocolCodec.parseNotification(method: method, params: params, fallbackTurnID: "t1") {
+                state.applyEvent(event)
+            }
+        }
+        let thinkingBlocks = state.turns[0].blocks.compactMap { block -> AgentThinkingBlock? in
+            if case let .thinking(t) = block.content { return t }
+            return nil
+        }
+        #expect(thinkingBlocks.count == 1)
+        #expect(thinkingBlocks[0].text == "Checking tests")
+        #expect(thinkingBlocks[0].isComplete)
+
+        var parser = CodexRolloutParser()
+        let cmdLine = """
+        {"timestamp":"2026-12-13T10:00:00Z","type":"event_msg","payload":{"type":"item_completed","turn_id":"t1",\
+        "item":{"type":"CommandExecution","id":"c1","command":["/bin/zsh","-lc","ls -la src"],"status":"completed",\
+        "exit_code":0,"parsed_cmd":[]}}}
+        """
+        let cmdEvents = parser.parseLine(cmdLine)
+        if case let .toolCallUpdated(_, call, _) = cmdEvents.first {
+            #expect(call.summary == "ls -la src")
+            #expect(call.inputPreview == "/bin/zsh -lc ls -la src")
+        } else {
+            Issue.record("Expected toolCallUpdated event")
+        }
+    }
 }

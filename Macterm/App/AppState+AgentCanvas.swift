@@ -58,6 +58,11 @@ final class PanePTYBridge: PTYBridgeTransport {
         guard let pane else { return nil }
         return ProcessInspector.runningCommand(forPane: pane) ?? pane.foregroundProcessName
     }
+
+    func foregroundProcessStartDate() -> Date? {
+        guard let pane else { return nil }
+        return ProcessInspector.foregroundProcessStartDate(forPane: pane)
+    }
 }
 
 /// Identifies a specific subagent (or the pane's Inspector when `subagentID` is nil)

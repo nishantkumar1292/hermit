@@ -24,6 +24,7 @@ struct ClaudeEventParser {
 
     private var activeTurnID: String?
     private var activeAssistantMessageID: String?
+    private var activeStreamMessageID: String?
     private var streamingBlockIDsByIndex: [Int: (id: String, kind: String)] = [:]
     private var toolCallsByID: [String: AgentToolCall] = [:]
     private var suppressedToolIDs: Set<String> = []
@@ -326,6 +327,7 @@ struct ClaudeEventParser {
         switch eventType {
         case "message_start":
             streamingBlockIDsByIndex.removeAll()
+            activeStreamMessageID = event["message"]?["id"]?.stringValue
             if let model = event["message"]?["model"]?.stringValue {
                 return [.sessionMetadata(AgentSessionMetadataUpdate(modelName: model))]
             }
@@ -437,10 +439,20 @@ struct ClaudeEventParser {
         let blockIndex = root["apiBlockIndex"]?.intValue ?? 0
         let contentBlocks = message["content"]?.arrayValue ?? []
         let thinkingDuration = root["thinkingDurationMs"]?.doubleValue.map { $0 / 1000.0 }
+        let matchesActiveStream = (msgID != nil && msgID == activeStreamMessageID)
 
         for (idx, block) in contentBlocks.enumerated() {
             let blockType = block["type"]?.stringValue ?? ""
-            let stableBlockID = "\(msgID ?? root["uuid"]?.stringValue ?? "msg")-\(blockIndex)-\(idx)"
+            let streamSlotIndex = contentBlocks.count == 1 ? blockIndex : idx
+            let streamedID: String? = if matchesActiveStream,
+                                         let tracked = streamingBlockIDsByIndex[streamSlotIndex],
+                                         tracked.kind == blockType
+            {
+                tracked.id
+            } else {
+                nil
+            }
+            let stableBlockID = streamedID ?? "\(msgID ?? root["uuid"]?.stringValue ?? "msg")-\(blockIndex)-\(idx)"
 
             switch blockType {
             case "text":
@@ -455,17 +467,10 @@ struct ClaudeEventParser {
             case "thinking":
                 guard let thinking = block["thinking"]?.stringValue, !thinking.isEmpty else { continue }
                 let validDuration = thinkingDuration.flatMap { $0 > 0.05 ? $0 : nil }
-                events.append(.thinkingDelta(AgentThinkingDeltaPayload(
-                    turnID: activeTurnID,
-                    blockID: stableBlockID,
-                    delta: thinking,
-                    summary: nil,
-                    durationSeconds: validDuration,
-                    timestamp: timestamp
-                )))
                 events.append(.thinkingCompleted(AgentThinkingCompletedPayload(
                     turnID: activeTurnID,
                     blockID: stableBlockID,
+                    text: thinking,
                     summary: nil,
                     durationSeconds: validDuration,
                     timestamp: timestamp
@@ -851,23 +856,28 @@ enum ClaudeSessionDiscovery {
     }
 
     /// Finds the most recently updated `<session-uuid>.jsonl` matching `workingDirectory`.
+    /// When `createdAfter` is set (live Companion CLI launch time), ignores sessions created earlier
+    /// so a fresh CLI pane never hijacks another window's session.
     static func findActiveSessionJSONL(
         workingDirectory: String,
         claudeHome: String = "\(NSHomeDirectory())/.claude",
+        createdAfter: Date? = nil,
         fileManager: FileManager = .default
     ) -> (sessionID: String, jsonlPath: String)? {
         let projectsRoot = (claudeHome as NSString).appendingPathComponent("projects")
         let encoded = encodeProjectPath(workingDirectory)
         let exactDir = (projectsRoot as NSString).appendingPathComponent(encoded)
 
-        if let match = mostRecentJSONL(in: exactDir, fileManager: fileManager) {
+        if let match = mostRecentJSONL(in: exactDir, createdAfter: createdAfter, fileManager: fileManager) {
             return match
         }
 
         // Fallback: check slash-only encoding (in case workspace contains dots/underscores preserved by Claude).
         let slashOnly = (workingDirectory as NSString).standardizingPath.replacingOccurrences(of: "/", with: "-")
         let slashDir = (projectsRoot as NSString).appendingPathComponent(slashOnly)
-        if slashDir != exactDir, let match = mostRecentJSONL(in: slashDir, fileManager: fileManager) {
+        if slashDir != exactDir,
+           let match = mostRecentJSONL(in: slashDir, createdAfter: createdAfter, fileManager: fileManager)
+        {
             return match
         }
 
@@ -878,7 +888,12 @@ enum ClaudeSessionDiscovery {
 
         for dirName in projectDirs where !dirName.hasPrefix(".") {
             let fullDir = (projectsRoot as NSString).appendingPathComponent(dirName)
-            guard let candidate = mostRecentJSONLWithDate(in: fullDir, fileManager: fileManager) else { continue }
+            guard let candidate = mostRecentJSONLWithDate(
+                in: fullDir,
+                createdAfter: createdAfter,
+                fileManager: fileManager
+            )
+            else { continue }
             if let best, candidate.mtime <= best.mtime {
                 continue
             }
@@ -997,21 +1012,32 @@ enum ClaudeSessionDiscovery {
         let mtime: Date
     }
 
-    private static func mostRecentJSONL(in directory: String, fileManager: FileManager) -> (sessionID: String, jsonlPath: String)? {
-        mostRecentJSONLWithDate(in: directory, fileManager: fileManager).map { ($0.sessionID, $0.path) }
+    private static func mostRecentJSONL(
+        in directory: String,
+        createdAfter: Date? = nil,
+        fileManager: FileManager
+    ) -> (sessionID: String, jsonlPath: String)? {
+        mostRecentJSONLWithDate(in: directory, createdAfter: createdAfter, fileManager: fileManager)
+            .map { ($0.sessionID, $0.path) }
     }
 
     private static func mostRecentJSONLWithDate(
         in directory: String,
+        createdAfter: Date? = nil,
         fileManager: FileManager
     ) -> SessionFileCandidate? {
         guard let entries = try? fileManager.contentsOfDirectory(atPath: directory) else { return nil }
+        let cutoff = createdAfter?.addingTimeInterval(-15)
         var latest: SessionFileCandidate?
         for entry in entries where entry.hasSuffix(".jsonl") && !entry.hasPrefix("agent-") {
             let fullPath = (directory as NSString).appendingPathComponent(entry)
             guard let attrs = try? fileManager.attributesOfItem(atPath: fullPath),
                   let mtime = attrs[.modificationDate] as? Date
             else { continue }
+            if let cutoff {
+                let created = (attrs[.creationDate] as? Date) ?? mtime
+                if created < cutoff { continue }
+            }
             if latest == nil || mtime > (latest?.mtime ?? .distantPast) {
                 latest = SessionFileCandidate(
                     sessionID: (entry as NSString).deletingPathExtension,
@@ -1302,7 +1328,8 @@ final class ClaudeCodeAdapter: AgentAdapter {
             sessionID = configuration.externalSessionID ?? ((explicitPath as NSString).lastPathComponent as NSString).deletingPathExtension
         } else if let discovered = ClaudeSessionDiscovery.findActiveSessionJSONL(
             workingDirectory: configuration.workingDirectory,
-            claudeHome: claudeHome
+            claudeHome: claudeHome,
+            createdAfter: configuration.processStartDate
         ) {
             jsonlPath = discovered.jsonlPath
             sessionID = discovered.sessionID
@@ -1325,10 +1352,15 @@ final class ClaudeCodeAdapter: AgentAdapter {
         companionTailTask?.cancel()
         companionTailTask = Task { [weak self, fileTransport] in
             var parser = ClaudeEventParser()
-            for await line in fileTransport.tailLines(at: jsonlPath, pollInterval: .milliseconds(350)) {
+            for await batch in fileTransport.tailLineBatches(at: jsonlPath, pollInterval: .milliseconds(150)) {
                 guard !Task.isCancelled, let self else { break }
-                for event in parser.parseLine(line) {
-                    continuation.yield(event)
+                var batchEvents: [AgentNormalizedEvent] = []
+                batchEvents.reserveCapacity(batch.count)
+                for line in batch {
+                    batchEvents.append(contentsOf: parser.parseLine(line))
+                }
+                if !batchEvents.isEmpty {
+                    continuation.yield(.batch(batchEvents))
                 }
                 if let nextSessionID = parser.continuedInSessionID {
                     let parentDir = (jsonlPath as NSString).deletingLastPathComponent

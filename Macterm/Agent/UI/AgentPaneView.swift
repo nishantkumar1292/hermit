@@ -199,13 +199,13 @@ struct AgentPaneView: View {
                         startPoint: .top,
                         endPoint: .bottom
                     )
-                    .frame(height: 20)
+                    .frame(height: 28)
                     .allowsHitTesting(false)
                 }
 
                 if !coordinator.isAtBottom {
                     jumpToLatestButton
-                        .padding(.bottom, 12)
+                        .padding(.bottom, 14)
                         .transition(.opacity.combined(with: .move(edge: .bottom)))
                 }
             }
@@ -391,9 +391,17 @@ struct AgentPaneView: View {
                     .font(.system(size: 11.5, weight: .medium))
             }
             .foregroundStyle(MactermTheme.fg)
-            .padding(.horizontal, 11)
+            .padding(.horizontal, 12)
             .padding(.vertical, 6)
-            .glassPanel(cornerRadius: 16)
+            .background(
+                Capsule()
+                    .fill(MactermTheme.bg.opacity(0.88))
+            )
+            .overlay(
+                Capsule()
+                    .strokeBorder(MactermTheme.border, lineWidth: 1)
+            )
+            .shadow(color: .black.opacity(0.28), radius: 10, y: 4)
         }
         .buttonStyle(AgentCardButtonStyle())
     }

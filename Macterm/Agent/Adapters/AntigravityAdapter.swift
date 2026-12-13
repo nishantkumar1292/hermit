@@ -369,14 +369,18 @@ enum AntigravityBrainDiscovery {
     }
 
     /// Finds the active root Antigravity conversation matching `workingDirectory`.
+    /// When `createdAfter` is set (live Companion CLI launch time), ignores conversations
+    /// whose transcript was created earlier so a fresh CLI pane does not hijack another window.
     static func findActiveConversation(
         workingDirectory: String,
         antigravityHome: String = "\(NSHomeDirectory())/.gemini/antigravity-cli",
+        createdAfter: Date? = nil,
         fileManager: FileManager = .default
     ) -> DiscoveredConversation? {
         let normalizedCWD = (workingDirectory as NSString).standardizingPath
         let dbPath = (antigravityHome as NSString).appendingPathComponent("conversation_summaries.db")
         let brainRoot = (antigravityHome as NSString).appendingPathComponent("brain")
+        let cutoff = createdAfter?.addingTimeInterval(-15)
 
         let sql = """
         SELECT conversation_id, title, preview
@@ -385,20 +389,26 @@ enum AntigravityBrainDiscovery {
           AND (parent_conversation_id IS NULL OR parent_conversation_id = '')
           AND (killed IS NULL OR killed = 0)
         ORDER BY last_modified_time DESC
-        LIMIT 1
+        LIMIT 5
         """
         let rows = SQLiteReadOnlyStore.query(databasePath: dbPath, sql: sql, bindings: ["%\(normalizedCWD)%"])
-        if let row = rows.first, let convID = row["conversation_id"], !convID.isEmpty {
+        for row in rows {
+            guard let convID = row["conversation_id"], !convID.isEmpty else { continue }
             let brainDir = (brainRoot as NSString).appendingPathComponent(convID)
             let transcriptPath = transcriptPath(forBrainDirectory: brainDir)
-            if fileManager.fileExists(atPath: transcriptPath) {
-                return DiscoveredConversation(
-                    conversationID: convID,
-                    brainDirectory: brainDir,
-                    transcriptPath: transcriptPath,
-                    title: row["title"]?.isEmpty == false ? row["title"] : row["preview"]
-                )
+            guard fileManager.fileExists(atPath: transcriptPath) else { continue }
+            if let cutoff,
+               let attrs = try? fileManager.attributesOfItem(atPath: transcriptPath)
+            {
+                let created = (attrs[.creationDate] as? Date) ?? (attrs[.modificationDate] as? Date) ?? .distantPast
+                if created < cutoff { continue }
             }
+            return DiscoveredConversation(
+                conversationID: convID,
+                brainDirectory: brainDir,
+                transcriptPath: transcriptPath,
+                title: row["title"]?.isEmpty == false ? row["title"] : row["preview"]
+            )
         }
 
         // Fallback: scan root brain folders, excluding child subagents and swarm workers.
@@ -421,6 +431,10 @@ enum AntigravityBrainDiscovery {
             guard let attrs = try? fileManager.attributesOfItem(atPath: transcript),
                   let mtime = attrs[.modificationDate] as? Date
             else { continue }
+            if let cutoff {
+                let created = (attrs[.creationDate] as? Date) ?? mtime
+                if created < cutoff { continue }
+            }
             let planPath = (brainDir as NSString).appendingPathComponent(".system_generated/swarm/plan.json")
             let hasSwarm = fileManager.fileExists(atPath: planPath)
             let matchesCWD = !normalizedCWD.isEmpty && transcriptMentionsCWD(transcript, cwd: normalizedCWD)
@@ -969,7 +983,8 @@ final class AntigravityAdapter: AgentAdapter {
             convID = configuration.externalSessionID ?? (brainDir as NSString).lastPathComponent
         } else if let discovered = AntigravityBrainDiscovery.findActiveConversation(
             workingDirectory: configuration.workingDirectory,
-            antigravityHome: antigravityHome
+            antigravityHome: antigravityHome,
+            createdAfter: configuration.processStartDate
         ) {
             brainDir = discovered.brainDirectory
             transcriptPath = discovered.transcriptPath
@@ -990,10 +1005,15 @@ final class AntigravityAdapter: AgentAdapter {
         companionTailTask?.cancel()
         companionTailTask = Task { [weak self, fileTransport] in
             var parser = AntigravityTranscriptParser()
-            for await line in fileTransport.tailLines(at: transcriptPath, pollInterval: .milliseconds(350)) {
+            for await batch in fileTransport.tailLineBatches(at: transcriptPath, pollInterval: .milliseconds(150)) {
                 guard !Task.isCancelled, let self else { break }
-                for event in parser.parseLine(line) {
-                    continuation.yield(event)
+                var batchEvents: [AgentNormalizedEvent] = []
+                batchEvents.reserveCapacity(batch.count)
+                for line in batch {
+                    batchEvents.append(contentsOf: parser.parseLine(line))
+                }
+                if !batchEvents.isEmpty {
+                    continuation.yield(.batch(batchEvents))
                 }
             }
         }

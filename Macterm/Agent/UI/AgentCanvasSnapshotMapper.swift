@@ -41,6 +41,12 @@ enum AgentCanvasSnapshotMapper {
         )
     }
 
+    private static func boundedPreview(_ text: String?, limit: Int) -> String? {
+        guard let text, text.count > limit else { return text }
+        let suffix = "\n… [truncated]"
+        return String(text.prefix(max(0, limit - suffix.count))) + suffix
+    }
+
     static func mapRunState(_ state: AgentRunState) -> CanvasRunState {
         switch state {
         case .idle:
@@ -113,14 +119,14 @@ enum AgentCanvasSnapshotMapper {
                 name: call.name,
                 category: mapToolCategory(call.category),
                 summary: call.summary,
-                input: call.inputPreview,
-                output: call.outputPreview,
+                input: boundedPreview(call.inputPreview, limit: 4000),
+                output: boundedPreview(call.outputPreview, limit: 12000),
                 status: mapWorkStatus(call.status),
                 durationSeconds: call.durationSeconds,
                 exitCode: call.exitCode,
                 filePath: call.filePaths.first,
                 filePaths: call.filePaths,
-                diff: call.diff
+                diff: boundedPreview(call.diff, limit: 24000)
             ))
         case let .diff(diff):
             .diff(CanvasDiff(

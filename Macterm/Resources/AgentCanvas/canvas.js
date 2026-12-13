@@ -34,6 +34,8 @@
     },
     snapshot: null,
     workingDirectory: null,
+    hasHydratedSessionID: null,
+    lastRunState: "idle",
     userScrolledUp: false,
     lastAtBottomPosted: true,
     // Preserve user UI toggles across incremental & full updates
@@ -43,10 +45,14 @@
     widgetModeOverride: new Map(), // widgetID -> "preview" | "code"
     thinkingStartTimes: new Map(), // blockID -> performance.now()
     renderedTurnSignatures: new Map(), // turnID -> JSON string
+    renderedMarkdownLengths: new Map(), // blockID -> last committed markdown text length
     // rAF streaming patch coalescing (with offscreen fallback timer)
     pendingPatches: new Map(),
     rafId: 0,
     patchFallbackTimer: 0,
+    // 120Hz progressive stream reveal jobs for live chunked markdown arrivals
+    streamReveals: new Map(), // blockID -> reveal job
+    streamRevealRafId: 0,
     // Find state
     findQuery: "",
     findMatches: [],
@@ -107,6 +113,35 @@
 
   function formatInlineCode(text) {
     return escapeHtml(text).replace(/`([^`\n]+)`/g, "<code>$1</code>");
+  }
+
+  function formatThinkingSummary(raw) {
+    const firstLine = String(raw || "")
+      .split(/\r?\n/)
+      .map((line) => line.trim())
+      .find((line) => line.length > 0);
+    if (!firstLine) return "";
+
+    let cleaned = firstLine
+      .replace(/^#{1,6}\s+/, "")
+      .replace(/^[-*+]\s+/, "")
+      .replace(/\[([^\]\n]+)\]\([^)\n]+\)/g, "$1")
+      .replace(/\*\*([^*\n]+)\*\*/g, "$1")
+      .replace(/__([^_\n]+)__/g, "$1")
+      .replace(/(^|[\s(])\*([^*\n]+)\*(?=[\s).,!?;:]|$)/g, "$1$2")
+      .replace(/(^|[\s(])_([^_\n]+)_(?=[\s).,!?;:]|$)/g, "$1$2")
+      .trim();
+
+    if (!cleaned) return "";
+    return formatInlineCode(cleaned);
+  }
+
+  function prefersReducedMotion() {
+    try {
+      return Boolean(window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches);
+    } catch (_) {
+      return false;
+    }
   }
 
   function registerCopyPayload(text) {
@@ -1166,34 +1201,38 @@
     const durationText = elapsed != null && elapsed > 0.05 ? formatDuration(elapsed) : "";
     const rawSummary = String(k.summary || "").trim();
 
-    let label = "";
-    let extraSummary = "";
+    let labelHTML = "";
+    let extraSummaryHTML = "";
     if (isComplete) {
       if (!durationText && /^thought\b/i.test(rawSummary)) {
-        label = rawSummary;
+        labelHTML = formatThinkingSummary(rawSummary) || "Thought";
       } else if (durationText) {
-        label = "Thought for " + durationText;
+        labelHTML = escapeHtml("Thought for " + durationText);
         if (rawSummary && !/^thought\b/i.test(rawSummary)) {
-          extraSummary = rawSummary;
+          extraSummaryHTML = formatThinkingSummary(rawSummary);
         }
       } else {
-        label = "Thought";
-        extraSummary = rawSummary;
+        labelHTML = "Thought";
+        extraSummaryHTML = formatThinkingSummary(rawSummary);
       }
     } else {
-      label = "Thinking…" + (durationText ? " " + durationText : "");
-      extraSummary = rawSummary;
+      labelHTML = escapeHtml("Thinking…" + (durationText ? " " + durationText : ""));
+      extraSummaryHTML = formatThinkingSummary(rawSummary);
     }
+
+    const bodyHTML = expanded
+      ? '<div class="thinking-body prose">' + renderMarkdownToHTML(k.text || "", block.id + ":think", !isComplete) + "</div>"
+      : "";
 
     return (
       '<div class="thinking-block' + (expanded ? " is-expanded" : "") + '" data-block-id="' + escapeHtml(block.id) + '" data-thinking-live="' + (!isComplete ? "1" : "0") + '">' +
       '<button class="thinking-toggle" type="button" data-action="toggle-thinking" data-block-id="' + escapeHtml(block.id) + '">' +
       '<span class="chevron" aria-hidden="true">▸</span>' +
       (!isComplete ? '<span class="status-dot is-running" aria-hidden="true"></span>' : "") +
-      '<span class="thinking-label">' + escapeHtml(label) + "</span>" +
-      (extraSummary ? '<span class="thinking-summary">· ' + escapeHtml(extraSummary) + "</span>" : "") +
+      '<span class="thinking-label">' + labelHTML + "</span>" +
+      (extraSummaryHTML ? '<span class="thinking-summary">· ' + extraSummaryHTML + "</span>" : "") +
       "</button>" +
-      (expanded ? '<div class="thinking-body">' + escapeHtml(k.text || "") + "</div>" : "") +
+      bodyHTML +
       "</div>"
     );
   }
@@ -1426,32 +1465,67 @@
     }
   }
 
-  function renderTurnElement(turn) {
-    const el = document.createElement("article");
-    el.className = "turn";
-    el.dataset.turnId = turn.id;
-
-    let html = "";
-
-    if (turn.userPrompt || (turn.attachments && turn.attachments.length)) {
-      const attHTML = (turn.attachments || [])
-        .map((a) => {
-          const pathAttr = a.path ? ' data-action="quicklook" data-path="' + escapeHtml(a.path) + '"' : "";
-          return '<button class="attachment-chip" type="button"' + pathAttr + ">" + escapeHtml(a.name) + "</button>";
-        })
-        .join("");
-
-      html +=
-        '<div class="user-prompt">' +
-        '<div class="user-prompt-meta"><span>Prompt</span></div>' +
-        (turn.userPrompt ? '<div class="user-prompt-text">' + escapeHtml(turn.userPrompt) + "</div>" : "") +
-        (attHTML ? '<div class="user-attachments">' + attHTML + "</div>" : "") +
-        "</div>";
+  function buildUserPromptHTML(turn) {
+    if (!turn.userPrompt && !(turn.attachments && turn.attachments.length)) {
+      return "";
     }
+    const attHTML = (turn.attachments || [])
+      .map((a) => {
+        const pathAttr = a.path ? ' data-action="quicklook" data-path="' + escapeHtml(a.path) + '"' : "";
+        return '<button class="attachment-chip" type="button"' + pathAttr + ">" + escapeHtml(a.name) + "</button>";
+      })
+      .join("");
 
-    // Group consecutive toolCall blocks into single collapsible Linear-style rows
+    return (
+      '<div class="user-prompt">' +
+      '<div class="user-prompt-meta"><span>Prompt</span></div>' +
+      (turn.userPrompt ? '<div class="user-prompt-text">' + escapeHtml(turn.userPrompt) + "</div>" : "") +
+      (attHTML ? '<div class="user-attachments">' + attHTML + "</div>" : "") +
+      "</div>"
+    );
+  }
+
+  function buildTurnFooterText(tokenUsage) {
+    if (!tokenUsage || !(tokenUsage.inputTokens || tokenUsage.outputTokens || tokenUsage.costUSD)) {
+      return "";
+    }
+    const meta = [];
+    if (tokenUsage.inputTokens != null) meta.push(tokenUsage.inputTokens.toLocaleString() + " in");
+    if (tokenUsage.outputTokens != null) meta.push(tokenUsage.outputTokens.toLocaleString() + " out");
+    if (tokenUsage.costUSD != null) meta.push("$" + tokenUsage.costUSD.toFixed(4));
+    return meta.join(" · ");
+  }
+
+  function updateTurnFooter(turnEl, tokenUsage) {
+    if (!turnEl) return;
+    const text = buildTurnFooterText(tokenUsage);
+    let footer = turnEl.querySelector(":scope > .turn-footer");
+    if (!text) {
+      if (footer) footer.remove();
+      return;
+    }
+    if (!footer) {
+      footer = document.createElement("div");
+      footer.className = "turn-footer";
+      turnEl.appendChild(footer);
+    }
+    if (footer.textContent !== text) {
+      footer.textContent = text;
+    }
+  }
+
+  function blockWidgetModeSignature(blockID) {
+    const prefix = blockID + ":";
+    const overrides = [];
+    for (const [k, v] of state.widgetModeOverride.entries()) {
+      if (k.startsWith(prefix)) overrides.push(k + "=" + v);
+    }
+    return overrides.length ? overrides.sort().join(",") : "";
+  }
+
+  function buildTurnRenderItems(turn) {
     const blocks = turn.blocks || [];
-    const blockHTMLParts = [];
+    const items = [];
     let i = 0;
     while (i < blocks.length) {
       if (blocks[i].kind && blocks[i].kind.type === "toolCall") {
@@ -1461,26 +1535,272 @@
           group.push(blocks[i]);
           i++;
         }
-        blockHTMLParts.push(renderToolGroup(turn.id + ":tg:" + firstID, group));
+        const groupID = turn.id + ":tg:" + firstID;
+        const expanded = state.expandedToolGroups.has(groupID);
+        const expandedToolIDs = expanded
+          ? group.filter((b) => state.expandedTools.has(b.kind.toolCall.id)).map((b) => b.kind.toolCall.id)
+          : [];
+        items.push({
+          key: "tg:" + firstID,
+          type: "toolGroup",
+          groupID,
+          blocks: group,
+          sig: JSON.stringify([group, expanded, expandedToolIDs]),
+        });
       } else {
-        blockHTMLParts.push(renderSingleBlockHTML(blocks[i]));
+        const blk = blocks[i];
+        const k = blk.kind || {};
+        if (k.type === "planChecklist" && state.activePlanSignature && planSignature(k.steps || []) === state.activePlanSignature) {
+          i++;
+          continue;
+        }
+        const uiState =
+          k.type === "thinking"
+            ? state.expandedThinking.has(blk.id)
+            : k.type === "markdown"
+            ? blockWidgetModeSignature(blk.id)
+            : null;
+        items.push({
+          key: "blk:" + blk.id,
+          type: "block",
+          block: blk,
+          sig: JSON.stringify([blk, uiState]),
+        });
         i++;
       }
     }
+    return items;
+  }
 
-    html += '<div class="turn-blocks">' + blockHTMLParts.join("") + "</div>";
+  function renderTurnItemNode(item) {
+    const wrapper = document.createElement("div");
+    if (item.type === "toolGroup") {
+      wrapper.innerHTML = renderToolGroup(item.groupID, item.blocks);
+    } else {
+      wrapper.innerHTML = renderSingleBlockHTML(item.block);
+    }
+    const el = wrapper.firstElementChild;
+    if (!el) return null;
+    el.dataset.reconcileKey = item.key;
+    el.dataset.reconcileSig = item.sig;
+    return el;
+  }
 
-    if (turn.tokenUsage && (turn.tokenUsage.inputTokens || turn.tokenUsage.outputTokens || turn.tokenUsage.costUSD)) {
-      const u = turn.tokenUsage;
-      const meta = [];
-      if (u.inputTokens != null) meta.push(u.inputTokens.toLocaleString() + " in");
-      if (u.outputTokens != null) meta.push(u.outputTokens.toLocaleString() + " out");
-      if (u.costUSD != null) meta.push("$" + u.costUSD.toFixed(4));
-      html += '<div class="turn-footer">' + escapeHtml(meta.join(" · ")) + "</div>";
+  function syncLiveActivityIndicator(turnEl, turn, isLastTurn) {
+    if (!turnEl) return;
+    const blocksHost = turnEl.querySelector(":scope > .turn-blocks");
+    if (!blocksHost) return;
+    const existing = blocksHost.querySelector(":scope > .live-activity-indicator");
+
+    const runStateName = state.snapshot && state.snapshot.runState ? state.snapshot.runState.state : "idle";
+    const blocks = (turn && turn.blocks) || [];
+    const lastBlock = blocks.length ? blocks[blocks.length - 1] : null;
+    const lastIsLive = Boolean(
+      lastBlock &&
+        (lastBlock.isStreaming ||
+          (lastBlock.kind && lastBlock.kind.type === "toolCall" && lastBlock.kind.toolCall && lastBlock.kind.toolCall.status === "running") ||
+          (lastBlock.kind && lastBlock.kind.type === "thinking" && !lastBlock.kind.isComplete))
+    );
+    const shouldShow = Boolean(
+      isLastTurn &&
+        runStateName === "running" &&
+        turn &&
+        turn.isStreaming &&
+        !lastIsLive &&
+        state.streamReveals.size === 0
+    );
+
+    if (shouldShow) {
+      if (!existing) {
+        const indicator = document.createElement("div");
+        indicator.className = "live-activity-indicator";
+        indicator.setAttribute("aria-live", "polite");
+        indicator.innerHTML =
+          '<span class="live-pulse-dots" aria-hidden="true"><span></span><span></span><span></span></span>' +
+          '<span class="live-activity-label">Generating…</span>';
+        blocksHost.appendChild(indicator);
+      } else if (existing !== blocksHost.lastElementChild) {
+        blocksHost.appendChild(existing);
+      }
+    } else if (existing) {
+      existing.remove();
+    }
+  }
+
+  function renderTurnElement(turn, isLastTurn) {
+    const el = document.createElement("article");
+    el.className = "turn";
+    el.dataset.turnId = turn.id;
+    const promptSig = JSON.stringify([turn.userPrompt || null, turn.attachments || []]);
+    el.dataset.promptSig = promptSig;
+
+    const promptHTML = buildUserPromptHTML(turn);
+    if (promptHTML) {
+      const wrap = document.createElement("div");
+      wrap.innerHTML = promptHTML;
+      if (wrap.firstElementChild) el.appendChild(wrap.firstElementChild);
     }
 
-    el.innerHTML = html;
+    const blocksHost = document.createElement("div");
+    blocksHost.className = "turn-blocks";
+    const items = buildTurnRenderItems(turn);
+    for (const item of items) {
+      const node = renderTurnItemNode(item);
+      if (node) blocksHost.appendChild(node);
+      if (item.type === "block" && item.block.kind && item.block.kind.type === "markdown") {
+        state.renderedMarkdownLengths.set(item.block.id, (item.block.kind.text || "").length);
+      }
+    }
+    el.appendChild(blocksHost);
+
+    updateTurnFooter(el, turn.tokenUsage);
+    syncLiveActivityIndicator(el, turn, Boolean(isLastTurn));
     return el;
+  }
+
+  function reconcileTurnElement(existingEl, turn, options) {
+    const opts = options || {};
+    const hydratedNodes = [];
+
+    // 1. Reconcile user prompt header only if prompt or attachments changed.
+    const nextPromptSig = JSON.stringify([turn.userPrompt || null, turn.attachments || []]);
+    if (existingEl.dataset.promptSig !== nextPromptSig) {
+      existingEl.dataset.promptSig = nextPromptSig;
+      const oldPrompt = existingEl.querySelector(":scope > .user-prompt");
+      const promptHTML = buildUserPromptHTML(turn);
+      if (promptHTML) {
+        const wrap = document.createElement("div");
+        wrap.innerHTML = promptHTML;
+        const freshPrompt = wrap.firstElementChild;
+        if (freshPrompt) {
+          if (oldPrompt) oldPrompt.replaceWith(freshPrompt);
+          else existingEl.insertBefore(freshPrompt, existingEl.firstChild);
+        }
+      } else if (oldPrompt) {
+        oldPrompt.remove();
+      }
+    }
+
+    // 2. Reconcile `.turn-blocks` children by stable key so prior blocks never rebuild or flicker.
+    let blocksHost = existingEl.querySelector(":scope > .turn-blocks");
+    if (!blocksHost) {
+      blocksHost = document.createElement("div");
+      existingEl.appendChild(blocksHost);
+    }
+
+    const existingByKey = new Map();
+    for (const child of Array.from(blocksHost.children)) {
+      if (child.classList.contains("live-activity-indicator")) continue;
+      if (child.dataset && child.dataset.reconcileKey) {
+        existingByKey.set(child.dataset.reconcileKey, child);
+      }
+    }
+
+    const items = buildTurnRenderItems(turn);
+    const activeKeys = new Set(items.map((item) => item.key));
+    for (const [key, node] of existingByKey.entries()) {
+      if (!activeKeys.has(key)) {
+        const blkID = node.getAttribute("data-block-id");
+        if (blkID) cancelStreamReveal(blkID);
+        node.remove();
+      }
+    }
+
+    let newItemCount = 0;
+    for (const item of items) {
+      if (!existingByKey.has(item.key)) newItemCount++;
+    }
+
+    const canSmoothReveal = Boolean(
+      opts.isLiveUpdate &&
+        opts.isLastTurn &&
+        newItemCount <= 2 &&
+        !state.findQuery &&
+        !prefersReducedMotion()
+    );
+
+    // If a new item arrived after a block currently revealing, finish older reveals immediately to keep order crisp.
+    if (newItemCount > 0 && state.streamReveals.size > 0) {
+      flushAllStreamReveals();
+    }
+
+    for (let idx = 0; idx < items.length; idx++) {
+      const item = items[idx];
+      const existingChild = existingByKey.get(item.key);
+      const isTailItem = idx === items.length - 1;
+      const anchor = blocksHost.children[idx] || null;
+
+      if (existingChild && existingChild.dataset.reconcileSig === item.sig && !opts.forceBlockRefresh) {
+        if (blocksHost.children[idx] !== existingChild) {
+          blocksHost.insertBefore(existingChild, anchor);
+        }
+        continue;
+      }
+
+      if (existingChild && item.type === "block" && item.block.kind && item.block.kind.type === "markdown" && existingChild.classList.contains("block-markdown")) {
+        const nextText = item.block.kind.text || "";
+        const prevLen = state.renderedMarkdownLengths.get(item.block.id) || 0;
+        const deltaLen = nextText.length - prevLen;
+        existingChild.dataset.reconcileSig = item.sig;
+        state.renderedMarkdownLengths.set(item.block.id, nextText.length);
+
+        if (canSmoothReveal && isTailItem && deltaLen >= 36 && !opts.forceBlockRefresh) {
+          startOrUpdateStreamReveal(turn.id, item.block, existingChild, prevLen);
+        } else {
+          cancelStreamReveal(item.block.id);
+          existingChild.classList.toggle("is-streaming", Boolean(item.block.isStreaming));
+          const proseEl = existingChild.querySelector(".prose");
+          if (proseEl) {
+            proseEl.innerHTML = renderMarkdownToHTML(nextText, item.block.id, Boolean(item.block.isStreaming));
+            hydratedNodes.push(proseEl);
+          }
+        }
+        if (blocksHost.children[idx] !== existingChild) {
+          blocksHost.insertBefore(existingChild, anchor);
+        }
+        continue;
+      }
+
+      if (!existingChild && item.type === "block" && item.block.kind && item.block.kind.type === "markdown") {
+        const nextText = item.block.kind.text || "";
+        state.renderedMarkdownLengths.set(item.block.id, nextText.length);
+        if (canSmoothReveal && isTailItem && nextText.length >= 36) {
+          const placeholder = document.createElement("div");
+          placeholder.className = "block-markdown is-streaming";
+          placeholder.dataset.blockId = item.block.id;
+          placeholder.dataset.reconcileKey = item.key;
+          placeholder.dataset.reconcileSig = item.sig;
+          const prose = document.createElement("div");
+          prose.className = "prose";
+          placeholder.appendChild(prose);
+          blocksHost.insertBefore(placeholder, anchor);
+          startOrUpdateStreamReveal(turn.id, item.block, placeholder, 0);
+          continue;
+        }
+      }
+
+      const freshNode = renderTurnItemNode(item);
+      if (!freshNode) continue;
+      if (item.type === "block" && item.block.kind && item.block.kind.type === "markdown") {
+        state.renderedMarkdownLengths.set(item.block.id, (item.block.kind.text || "").length);
+      }
+
+      if (existingChild) {
+        existingChild.replaceWith(freshNode);
+      } else {
+        if (opts.isLiveUpdate && !prefersReducedMotion()) {
+          freshNode.classList.add("is-entering");
+        }
+        blocksHost.insertBefore(freshNode, anchor);
+      }
+      hydratedNodes.push(freshNode);
+    }
+
+    // 3. Sync footer & live activity indicator without touching blocks.
+    updateTurnFooter(existingEl, turn.tokenUsage);
+    syncLiveActivityIndicator(existingEl, turn, Boolean(opts.isLastTurn));
+
+    return hydratedNodes;
   }
 
   // ─── Top Chrome Banners (Swarm, Skills, Active Plan) ────────────────────────
@@ -1689,55 +2009,379 @@
     }
   }
 
-  // ─── Smart Auto-Scroll ──────────────────────────────────────────────────────
-  function isNearBottom() {
-    const s = dom.scroll;
-    return s.scrollHeight - s.scrollTop - s.clientHeight <= 52;
+  // ─── Smart Smooth Auto-Scroll ───────────────────────────────────────────────
+  let programmaticScrollDepth = 0;
+  let lastObservedScrollTop = 0;
+  let smoothScrollRafId = 0;
+  let smoothScrollLastTime = 0;
+  let isSmoothScrolling = false;
+
+  function maxScrollTop() {
+    return Math.max(0, dom.scroll.scrollHeight - dom.scroll.clientHeight);
   }
 
-  function updateScrollPill() {
-    const atBottom = isNearBottom();
-    state.userScrolledUp = !atBottom;
+  function distanceFromBottom() {
+    return Math.max(0, maxScrollTop() - dom.scroll.scrollTop);
+  }
+
+  function isNearBottom() {
+    return distanceFromBottom() <= 52;
+  }
+
+  function postAtBottomIfChanged(atBottom) {
     if (atBottom !== state.lastAtBottomPosted) {
       state.lastAtBottomPosted = atBottom;
       postToSwift({ type: "scrollStateChanged", isAtBottom: atBottom });
     }
   }
 
-  function maybeAutoScroll() {
-    if (!state.userScrolledUp) {
-      dom.scroll.scrollTop = dom.scrollHeight;
+  function stopSmoothScroll() {
+    if (smoothScrollRafId) {
+      cancelAnimationFrame(smoothScrollRafId);
+      smoothScrollRafId = 0;
     }
-    updateScrollPill();
+    isSmoothScrolling = false;
+  }
+
+  function pinToBottomNow() {
+    stopSmoothScroll();
+    programmaticScrollDepth += 1;
+    dom.scroll.scrollTop = maxScrollTop();
+    lastObservedScrollTop = dom.scroll.scrollTop;
+    postAtBottomIfChanged(true);
+    requestAnimationFrame(function () {
+      programmaticScrollDepth = Math.max(0, programmaticScrollDepth - 1);
+    });
+  }
+
+  function stepSmoothScroll(now) {
+    smoothScrollRafId = 0;
+    if (state.userScrolledUp) {
+      isSmoothScrolling = false;
+      return;
+    }
+    const target = maxScrollTop();
+    const current = dom.scroll.scrollTop;
+    const diff = target - current;
+
+    if (diff <= 0.75) {
+      isSmoothScrolling = false;
+      if (diff > 0) {
+        programmaticScrollDepth += 1;
+        dom.scroll.scrollTop = target;
+        lastObservedScrollTop = dom.scroll.scrollTop;
+        requestAnimationFrame(function () {
+          programmaticScrollDepth = Math.max(0, programmaticScrollDepth - 1);
+        });
+      }
+      postAtBottomIfChanged(true);
+      return;
+    }
+
+    const dt = smoothScrollLastTime > 0 ? Math.min(0.05, Math.max(0.004, (now - smoothScrollLastTime) / 1000)) : 0.016;
+    smoothScrollLastTime = now;
+    // Exponential ease-out: soft glide for line wraps, brisk catch-up for larger additions.
+    const rate = diff > 600 ? 18 : 11.5;
+    const step = Math.max(0.75, diff * (1 - Math.exp(-dt * rate)));
+
+    programmaticScrollDepth += 1;
+    dom.scroll.scrollTop = Math.min(target, current + step);
+    lastObservedScrollTop = dom.scroll.scrollTop;
+    postAtBottomIfChanged(true);
+    requestAnimationFrame(function () {
+      programmaticScrollDepth = Math.max(0, programmaticScrollDepth - 1);
+    });
+
+    smoothScrollRafId = requestAnimationFrame(stepSmoothScroll);
+  }
+
+  function scheduleSmoothScrollToBottom() {
+    if (state.userScrolledUp) return;
+    if (prefersReducedMotion() || distanceFromBottom() <= 1) {
+      pinToBottomNow();
+      return;
+    }
+    postAtBottomIfChanged(true);
+    if (!isSmoothScrolling) {
+      isSmoothScrolling = true;
+      smoothScrollLastTime = performance.now();
+    }
+    if (!smoothScrollRafId) {
+      smoothScrollRafId = requestAnimationFrame(stepSmoothScroll);
+    }
+  }
+
+  function updateScrollPill() {
+    const currentTop = dom.scroll.scrollTop;
+    if (isSmoothScrolling || programmaticScrollDepth > 0) {
+      lastObservedScrollTop = currentTop;
+      postAtBottomIfChanged(true);
+      return;
+    }
+    const dist = distanceFromBottom();
+    if (dist <= 48) {
+      state.userScrolledUp = false;
+      postAtBottomIfChanged(true);
+    } else if (currentTop < lastObservedScrollTop - 2) {
+      state.userScrolledUp = true;
+      postAtBottomIfChanged(dist <= 96);
+    } else if (state.userScrolledUp) {
+      postAtBottomIfChanged(dist <= 96);
+    } else {
+      postAtBottomIfChanged(true);
+    }
+    lastObservedScrollTop = currentTop;
+  }
+
+  function maybeAutoScroll(smooth) {
+    if (!state.userScrolledUp) {
+      if (smooth) {
+        scheduleSmoothScrollToBottom();
+      } else {
+        pinToBottomNow();
+      }
+      return;
+    }
+    postAtBottomIfChanged(distanceFromBottom() <= 96);
   }
 
   dom.scroll.addEventListener("scroll", updateScrollPill, { passive: true });
+  dom.scroll.addEventListener("wheel", function (ev) {
+    if (ev.deltaY < -0.5) {
+      stopSmoothScroll();
+      if (distanceFromBottom() > 48) {
+        state.userScrolledUp = true;
+        postAtBottomIfChanged(distanceFromBottom() <= 96);
+      }
+    }
+  }, { passive: true });
+  dom.scroll.addEventListener("pointerdown", function (ev) {
+    // Clicking or dragging the scrollbar thumb yields control immediately.
+    if (ev.clientX >= dom.scroll.clientWidth - 18) {
+      stopSmoothScroll();
+    }
+  }, { passive: true });
+  window.addEventListener("keydown", function (ev) {
+    if (ev.key === "PageUp" || ev.key === "Home" || ev.key === "ArrowUp") {
+      if (isSmoothScrolling) {
+        stopSmoothScroll();
+        state.userScrolledUp = true;
+      }
+    }
+  }, { passive: true });
+
+  // Keep sticky bottom pinned smoothly when async media (images/video) expand document height.
+  if (typeof ResizeObserver !== "undefined") {
+    const scrollGrowthObserver = new ResizeObserver(function () {
+      if (!state.userScrolledUp && !isNearBottom()) {
+        if (state.hasHydratedSessionID) {
+          scheduleSmoothScrollToBottom();
+        } else {
+          pinToBottomNow();
+        }
+      } else if (state.userScrolledUp) {
+        postAtBottomIfChanged(distanceFromBottom() <= 96);
+      }
+    });
+    scrollGrowthObserver.observe(dom.measure);
+  }
 
   function scrollToBottom(smooth) {
     state.userScrolledUp = false;
-    dom.scroll.scrollTo({
-      top: dom.scroll.scrollHeight,
-      behavior: smooth ? "smooth" : "auto",
-    });
-    updateScrollPill();
+    postAtBottomIfChanged(true);
+    if (smooth) {
+      scheduleSmoothScrollToBottom();
+    } else {
+      pinToBottomNow();
+    }
+  }
+
+  // ─── 120Hz Progressive Stream Reveal (Smooths Chunked JSONL / Burst Prose) ──
+  function isInsideCodeFence(text, index) {
+    const slice = text.slice(0, index);
+    const matches = slice.match(/(^|\n)[ \t]*(`{3,}|~{3,})/g);
+    return Boolean(matches && matches.length % 2 === 1);
+  }
+
+  function nextRevealIndex(text, current, desired) {
+    const len = text.length;
+    if (desired >= len) return len;
+    let idx = Math.max(current + 1, Math.min(len, Math.floor(desired)));
+
+    // Stream fenced code blocks line-by-line so syntax highlighting never flickers mid-token.
+    if (isInsideCodeFence(text, current)) {
+      const nextNewline = text.indexOf("\n", idx);
+      idx = nextNewline >= 0 ? Math.min(len, nextNewline + 1) : len;
+    } else {
+      // Snap forward cleanly to a word boundary so words glide in whole.
+      const limit = Math.min(len, idx + 20);
+      while (idx < limit && !/\s/.test(text[idx])) {
+        idx++;
+      }
+    }
+
+    // Avoid splitting a UTF-16 surrogate pair (emoji / math symbols).
+    if (idx < len) {
+      const prevCode = text.charCodeAt(idx - 1);
+      if (prevCode >= 0xd800 && prevCode <= 0xdbff) {
+        idx = Math.min(len, idx + 1);
+      }
+    }
+    return idx;
+  }
+
+  function computeRevealRate(remaining) {
+    // Finish a ~300-char chunk in ~0.55s and cap total reveal time near ~0.85s for long blocks.
+    return Math.max(460, Math.min(2600, remaining / 0.55));
+  }
+
+  function startOrUpdateStreamReveal(turnID, block, blockEl, startLen) {
+    const proseEl = blockEl ? blockEl.querySelector(".prose") : null;
+    if (!proseEl) return;
+    const targetText = (block.kind && block.kind.text) || "";
+    const existing = state.streamReveals.get(block.id);
+
+    if (existing) {
+      existing.blockEl = blockEl;
+      existing.proseEl = proseEl;
+      existing.targetText = targetText;
+      existing.finalIsStreaming = Boolean(block.isStreaming);
+      existing.charsPerSec = computeRevealRate(Math.max(1, targetText.length - existing.revealedLen));
+    } else {
+      const initialStep = Math.max(startLen, Math.min(targetText.length, startLen + 18));
+      const initialIdx = nextRevealIndex(targetText, startLen, initialStep);
+      const job = {
+        turnID,
+        blockID: block.id,
+        blockEl,
+        proseEl,
+        targetText,
+        revealedLen: initialIdx,
+        finalIsStreaming: Boolean(block.isStreaming),
+        charsPerSec: computeRevealRate(Math.max(1, targetText.length - initialIdx)),
+        lastFrameAt: performance.now(),
+      };
+      blockEl.classList.add("is-streaming");
+      proseEl.innerHTML = renderMarkdownToHTML(targetText.slice(0, initialIdx), block.id, true);
+      if (initialIdx >= targetText.length) {
+        blockEl.classList.toggle("is-streaming", job.finalIsStreaming);
+        proseEl.innerHTML = renderMarkdownToHTML(targetText, block.id, job.finalIsStreaming);
+        hydrateInteractiveNodes(proseEl);
+        return;
+      }
+      state.streamReveals.set(block.id, job);
+    }
+
+    if (!state.streamRevealRafId) {
+      state.streamRevealRafId = requestAnimationFrame(stepStreamReveals);
+    }
+  }
+
+  function finishStreamRevealJob(job) {
+    state.streamReveals.delete(job.blockID);
+    if (!job.blockEl || !job.blockEl.isConnected || !job.proseEl) return;
+    job.blockEl.classList.toggle("is-streaming", job.finalIsStreaming);
+    job.proseEl.innerHTML = renderMarkdownToHTML(job.targetText, job.blockID, job.finalIsStreaming);
+    hydrateInteractiveNodes(job.proseEl);
+  }
+
+  function cancelStreamReveal(blockID) {
+    state.streamReveals.delete(blockID);
+    if (state.streamReveals.size === 0 && state.streamRevealRafId) {
+      cancelAnimationFrame(state.streamRevealRafId);
+      state.streamRevealRafId = 0;
+    }
+  }
+
+  function flushAllStreamReveals() {
+    if (state.streamRevealRafId) {
+      cancelAnimationFrame(state.streamRevealRafId);
+      state.streamRevealRafId = 0;
+    }
+    if (!state.streamReveals.size) return;
+    const jobs = Array.from(state.streamReveals.values());
+    for (const job of jobs) {
+      finishStreamRevealJob(job);
+    }
+  }
+
+  function stepStreamReveals(now) {
+    state.streamRevealRafId = 0;
+    if (!state.streamReveals.size) return;
+
+    let anyUpdated = false;
+    let anyFinished = false;
+    for (const job of Array.from(state.streamReveals.values())) {
+      if (!job.blockEl || !job.blockEl.isConnected) {
+        state.streamReveals.delete(job.blockID);
+        continue;
+      }
+      const dt = Math.min(0.05, Math.max(0.004, (now - job.lastFrameAt) / 1000));
+      job.lastFrameAt = now;
+      const desired = job.revealedLen + Math.max(2, job.charsPerSec * dt);
+      const nextIdx = nextRevealIndex(job.targetText, job.revealedLen, desired);
+      if (nextIdx !== job.revealedLen) {
+        job.revealedLen = nextIdx;
+        anyUpdated = true;
+        if (nextIdx >= job.targetText.length) {
+          finishStreamRevealJob(job);
+          anyFinished = true;
+        } else {
+          job.blockEl.classList.add("is-streaming");
+          job.proseEl.innerHTML = renderMarkdownToHTML(job.targetText.slice(0, nextIdx), job.blockID, true);
+        }
+      }
+    }
+
+    if (anyFinished && state.streamReveals.size === 0 && state.snapshot && state.snapshot.turns && state.snapshot.turns.length) {
+      const lastTurn = state.snapshot.turns[state.snapshot.turns.length - 1];
+      const lastTurnEl = dom.timeline.querySelector('[data-turn-id="' + CSS.escape(lastTurn.id) + '"]');
+      if (lastTurnEl) {
+        syncLiveActivityIndicator(lastTurnEl, lastTurn, true);
+      }
+    }
+
+    if (anyUpdated) {
+      maybeAutoScroll(true);
+    }
+    if (state.streamReveals.size > 0) {
+      state.streamRevealRafId = requestAnimationFrame(stepStreamReveals);
+    }
   }
 
   function rerenderTurnInPlace(turnID) {
     if (!state.snapshot || !turnID) return;
-    const turn = (state.snapshot.turns || []).find((t) => t.id === turnID);
+    const turns = state.snapshot.turns || [];
+    const turnIdx = turns.findIndex((t) => t.id === turnID);
+    const turn = turnIdx >= 0 ? turns[turnIdx] : null;
     const existing = dom.timeline.querySelector('[data-turn-id="' + CSS.escape(turnID) + '"]');
     if (!turn || !existing) return;
-    const fresh = renderTurnElement(turn);
+    flushAllStreamReveals();
     state.renderedTurnSignatures.set(turn.id, JSON.stringify(turn));
-    existing.replaceWith(fresh);
-    hydrateInteractiveNodes(fresh);
+    const hydratedNodes = reconcileTurnElement(existing, turn, {
+      isLiveUpdate: false,
+      forceBlockRefresh: false,
+      isLastTurn: turnIdx === turns.length - 1,
+    });
+    for (const node of hydratedNodes) {
+      hydrateInteractiveNodes(node);
+    }
   }
 
-  // ─── Full Document Render (Keyed Turn Reconciliation) ───────────────────────
+  // ─── Full Document Render (Keyed Turn + Block Reconciliation) ───────────────
   function renderDocument(snapshot, forceFullRebuild) {
     state.pendingPatches.clear();
+    const prevSessionID = state.hasHydratedSessionID;
+    const prevRunState = state.lastRunState;
+    const nextSessionID = snapshot.sessionID || "";
+    const nextRunState = snapshot.runState ? snapshot.runState.state : "idle";
+    const isSameSession = prevSessionID !== null && prevSessionID === nextSessionID;
+    const wasOrIsRunning = prevRunState === "running" || nextRunState === "running";
+
     state.snapshot = snapshot;
     state.workingDirectory = snapshot.workingDirectory || null;
+    state.lastRunState = nextRunState;
+
     const prevPlanSig = state.activePlanSignature;
     renderTopBanners(snapshot);
     const planSigChanged = prevPlanSig !== state.activePlanSignature;
@@ -1745,8 +2389,13 @@
     const turns = snapshot.turns || [];
     dom.emptyState.classList.toggle("hidden", turns.length > 0);
 
-    if (forceFullRebuild || planSigChanged) {
+    if (forceFullRebuild || planSigChanged || !isSameSession) {
+      flushAllStreamReveals();
       state.renderedTurnSignatures.clear();
+      if (!isSameSession) {
+        state.renderedMarkdownLengths.clear();
+        state.userScrolledUp = false;
+      }
       dom.timeline.innerHTML = "";
     }
 
@@ -1765,9 +2414,15 @@
       }
     }
 
+    const hadPriorTurns = existingByID.size > 0;
+    const isBulkCatchUp = turns.length - existingByID.size > 1;
+    const isLiveSessionUpdate = Boolean(
+      isSameSession && !forceFullRebuild && !planSigChanged && wasOrIsRunning && !isBulkCatchUp
+    );
     const hydratedNodes = [];
     for (let idx = 0; idx < turns.length; idx++) {
       const turn = turns[idx];
+      const isLastTurn = idx === turns.length - 1;
       const signature = JSON.stringify(turn);
       const existing = existingByID.get(turn.id);
       const prevSig = state.renderedTurnSignatures.get(turn.id);
@@ -1776,27 +2431,51 @@
         if (dom.timeline.children[idx] !== existing) {
           dom.timeline.insertBefore(existing, dom.timeline.children[idx] || null);
         }
+        // Keep live activity indicator in sync when runState transitions without turn mutations.
+        syncLiveActivityIndicator(existing, turn, isLastTurn);
         continue;
       }
 
-      const fresh = renderTurnElement(turn);
       state.renderedTurnSignatures.set(turn.id, signature);
       if (existing) {
-        existing.replaceWith(fresh);
+        const updated = reconcileTurnElement(existing, turn, {
+          isLiveUpdate: isLiveSessionUpdate,
+          forceBlockRefresh: false,
+          isLastTurn,
+        });
+        for (const node of updated) hydratedNodes.push(node);
       } else {
-        dom.timeline.insertBefore(fresh, dom.timeline.children[idx] || null);
+        if (isLiveSessionUpdate && isLastTurn && hadPriorTurns) {
+          // Create turn shell first, then reconcile so a brand-new live assistant block glides smoothly.
+          const shell = renderTurnElement(
+            Object.assign({}, turn, { blocks: [] }),
+            isLastTurn
+          );
+          dom.timeline.insertBefore(shell, dom.timeline.children[idx] || null);
+          const updated = reconcileTurnElement(shell, turn, {
+            isLiveUpdate: true,
+            forceBlockRefresh: false,
+            isLastTurn: true,
+          });
+          for (const node of updated) hydratedNodes.push(node);
+        } else {
+          const fresh = renderTurnElement(turn, isLastTurn);
+          dom.timeline.insertBefore(fresh, dom.timeline.children[idx] || null);
+          hydratedNodes.push(fresh);
+        }
       }
-      hydratedNodes.push(fresh);
     }
 
     for (const node of hydratedNodes) {
       hydrateInteractiveNodes(node);
     }
 
+    state.hasHydratedSessionID = nextSessionID;
+
     if (state.findQuery) {
       applyFindHighlights(state.findQuery, false);
     }
-    maybeAutoScroll();
+    maybeAutoScroll(isSameSession && hadPriorTurns && !isBulkCatchUp && !forceFullRebuild);
   }
 
   // ─── 120Hz rAF-Coalesced Incremental Streaming Block Patcher ────────────────
@@ -1830,15 +2509,27 @@
     if (state.findQuery) {
       applyFindHighlights(state.findQuery, false);
     }
-    maybeAutoScroll();
+    maybeAutoScroll(true);
   }
 
   function applySingleBlockPatch(patch) {
-    // Keep local snapshot model synced so UI toggles re-render accurately
+    let targetTurn = null;
+    let isLastTurn = true;
+    // Keep local snapshot model synced so UI toggles re-render accurately.
     if (state.snapshot && Array.isArray(state.snapshot.turns)) {
-      const turn = state.snapshot.turns.find((t) => t.id === patch.turnID);
-      if (turn) {
+      if (patch.runState) {
+        state.snapshot.runState = patch.runState;
+        state.lastRunState = patch.runState.state || state.lastRunState;
+      }
+      const turnIdx = state.snapshot.turns.findIndex((t) => t.id === patch.turnID);
+      if (turnIdx >= 0) {
+        const turn = state.snapshot.turns[turnIdx];
+        targetTurn = turn;
+        isLastTurn = turnIdx === state.snapshot.turns.length - 1;
         turn.isStreaming = Boolean(patch.turnIsStreaming);
+        if (patch.tokenUsage !== undefined) {
+          turn.tokenUsage = patch.tokenUsage;
+        }
         const existingIdx = turn.blocks.findIndex((b) => b.id === patch.block.id);
         if (existingIdx >= 0) {
           turn.blocks[existingIdx] = patch.block;
@@ -1855,36 +2546,103 @@
       return;
     }
 
-    const blocksHost = turnEl.querySelector(".turn-blocks");
+    const blocksHost = turnEl.querySelector(":scope > .turn-blocks");
     if (!blocksHost) return;
 
     const existingBlockEl = blocksHost.querySelector('[data-block-id="' + CSS.escape(patch.block.id) + '"]');
-    const wrapper = document.createElement("div");
-    wrapper.innerHTML = renderSingleBlockHTML(patch.block);
-    const nextBlockEl = wrapper.firstElementChild;
-    if (!nextBlockEl) return;
+    const k = patch.block.kind || {};
+    const uiState =
+      k.type === "thinking"
+        ? state.expandedThinking.has(patch.block.id)
+        : k.type === "markdown"
+        ? blockWidgetModeSignature(patch.block.id)
+        : null;
+    const nextReconcileKey = "blk:" + patch.block.id;
+    const nextReconcileSig = JSON.stringify([patch.block, uiState]);
 
     if (existingBlockEl) {
-      // Fast path for streaming markdown: patch innerHTML of `.prose` only, keeping node identity stable
-      if (
-        patch.block.kind &&
-        patch.block.kind.type === "markdown" &&
-        existingBlockEl.classList.contains("block-markdown")
-      ) {
-        existingBlockEl.classList.toggle("is-streaming", Boolean(patch.block.isStreaming));
-        const proseEl = existingBlockEl.querySelector(".prose");
-        const nextProse = nextBlockEl.querySelector(".prose");
-        if (proseEl && nextProse) {
-          proseEl.innerHTML = nextProse.innerHTML;
-          hydrateInteractiveNodes(proseEl);
-          return;
+      existingBlockEl.dataset.reconcileKey = nextReconcileKey;
+      existingBlockEl.dataset.reconcileSig = nextReconcileSig;
+
+      if (k.type === "markdown" && existingBlockEl.classList.contains("block-markdown")) {
+        const nextText = k.text || "";
+        const prevLen = state.renderedMarkdownLengths.get(patch.block.id) || 0;
+        const deltaLen = nextText.length - prevLen;
+        state.renderedMarkdownLengths.set(patch.block.id, nextText.length);
+
+        const activeReveal = state.streamReveals.get(patch.block.id);
+        if ((activeReveal || deltaLen >= 36) && !state.findQuery && !prefersReducedMotion()) {
+          startOrUpdateStreamReveal(patch.turnID, patch.block, existingBlockEl, prevLen);
+        } else {
+          cancelStreamReveal(patch.block.id);
+          existingBlockEl.classList.toggle("is-streaming", Boolean(patch.block.isStreaming));
+          const proseEl = existingBlockEl.querySelector(".prose");
+          if (proseEl) {
+            proseEl.innerHTML = renderMarkdownToHTML(nextText, patch.block.id, Boolean(patch.block.isStreaming));
+            hydrateInteractiveNodes(proseEl);
+          }
+        }
+      } else {
+        const wrapper = document.createElement("div");
+        wrapper.innerHTML = renderSingleBlockHTML(patch.block);
+        const nextBlockEl = wrapper.firstElementChild;
+        if (nextBlockEl) {
+          nextBlockEl.dataset.reconcileKey = nextReconcileKey;
+          nextBlockEl.dataset.reconcileSig = nextReconcileSig;
+          existingBlockEl.replaceWith(nextBlockEl);
+          hydrateInteractiveNodes(nextBlockEl);
         }
       }
-      existingBlockEl.replaceWith(nextBlockEl);
-      hydrateInteractiveNodes(nextBlockEl);
     } else if (patch.appendIfMissing) {
-      blocksHost.appendChild(nextBlockEl);
-      hydrateInteractiveNodes(nextBlockEl);
+      if (state.streamReveals.size > 0) {
+        flushAllStreamReveals();
+      }
+      const indicator = blocksHost.querySelector(":scope > .live-activity-indicator");
+
+      if (k.type === "markdown") {
+        const nextText = k.text || "";
+        state.renderedMarkdownLengths.set(patch.block.id, nextText.length);
+        if (nextText.length >= 36 && !state.findQuery && !prefersReducedMotion()) {
+          const placeholder = document.createElement("div");
+          placeholder.className = "block-markdown is-streaming";
+          placeholder.dataset.blockId = patch.block.id;
+          placeholder.dataset.reconcileKey = nextReconcileKey;
+          placeholder.dataset.reconcileSig = nextReconcileSig;
+          const prose = document.createElement("div");
+          prose.className = "prose";
+          placeholder.appendChild(prose);
+          blocksHost.insertBefore(placeholder, indicator || null);
+          startOrUpdateStreamReveal(patch.turnID, patch.block, placeholder, 0);
+        } else {
+          const wrapper = document.createElement("div");
+          wrapper.innerHTML = renderSingleBlockHTML(patch.block);
+          const nextBlockEl = wrapper.firstElementChild;
+          if (nextBlockEl) {
+            nextBlockEl.dataset.reconcileKey = nextReconcileKey;
+            nextBlockEl.dataset.reconcileSig = nextReconcileSig;
+            blocksHost.insertBefore(nextBlockEl, indicator || null);
+            hydrateInteractiveNodes(nextBlockEl);
+          }
+        }
+      } else {
+        const wrapper = document.createElement("div");
+        wrapper.innerHTML = renderSingleBlockHTML(patch.block);
+        const nextBlockEl = wrapper.firstElementChild;
+        if (nextBlockEl) {
+          nextBlockEl.dataset.reconcileKey = nextReconcileKey;
+          nextBlockEl.dataset.reconcileSig = nextReconcileSig;
+          if (!prefersReducedMotion()) nextBlockEl.classList.add("is-entering");
+          blocksHost.insertBefore(nextBlockEl, indicator || null);
+          hydrateInteractiveNodes(nextBlockEl);
+        }
+      }
+    }
+
+    if (patch.tokenUsage !== undefined) {
+      updateTurnFooter(turnEl, patch.tokenUsage);
+    }
+    if (targetTurn) {
+      syncLiveActivityIndicator(turnEl, targetTurn, isLastTurn);
     }
   }
 
@@ -1919,6 +2677,9 @@
   function applyFindHighlights(query, scrollToFirst) {
     if (state.pendingPatches.size) {
       flushBlockPatches();
+    }
+    if (state.streamReveals.size) {
+      flushAllStreamReveals();
     }
     clearFindHighlights();
     state.findQuery = query || "";
@@ -2348,6 +3109,7 @@
     _debug: {
       classifyHTML,
       renderMarkdownToHTML,
+      formatThinkingSummary,
       parseFileLink,
       toMediaSrc,
     },

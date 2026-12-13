@@ -194,4 +194,33 @@ struct CanvasBridgePayloadTests {
         )
         #expect(CanvasSnapshotDiff.streamingPatch(from: next, to: withTool) == nil)
     }
+
+    @Test
+    func streaming_patch_preserves_fast_path_when_token_usage_ticks_mid_stream() {
+        let base = CanvasDocumentSnapshot(
+            sessionID: "s-stream",
+            runState: .running,
+            turns: [
+                CanvasTurn(
+                    id: "t1",
+                    userPrompt: "Stream response",
+                    blocks: [
+                        CanvasBlock(id: "b1", isStreaming: true, kind: .markdown(text: "Chunk 1")),
+                    ],
+                    isStreaming: true,
+                    tokenUsage: CanvasTokenUsage(inputTokens: 100, outputTokens: 10)
+                ),
+            ]
+        )
+
+        var next = base
+        next.turns[0].blocks[0] = CanvasBlock(id: "b1", isStreaming: true, kind: .markdown(text: "Chunk 1 Chunk 2"))
+        next.turns[0].tokenUsage = CanvasTokenUsage(inputTokens: 100, outputTokens: 28)
+
+        let patch = CanvasSnapshotDiff.streamingPatch(from: base, to: next)
+        #expect(patch != nil)
+        #expect(patch?.block.id == "b1")
+        #expect(patch?.appendIfMissing == false)
+        #expect(patch?.tokenUsage?.outputTokens == 28)
+    }
 }

@@ -28,6 +28,11 @@ final class AgentSessionState: Identifiable {
     var activeSubagentID: String?
     private(set) var revision: UInt64
 
+    @ObservationIgnored
+    private var isSuppressingRevisionBumps = false
+    @ObservationIgnored
+    private var hasDeferredRevisionBump = false
+
     init(
         id: UUID = UUID(),
         harnessKind: AgentHarnessKind,
@@ -335,27 +340,61 @@ final class AgentSessionState: Identifiable {
         turnID: String? = nil,
         timestamp: Date = Date()
     ) {
-        let turnIndex = ensureActiveTurnIndex(preferredTurnID: turnID, timestamp: timestamp)
-        guard let blockIndex = turns[turnIndex].blocks.lastIndex(where: { $0.id == blockID }),
-              case var .thinking(thinking) = turns[turnIndex].blocks[blockIndex].content
-        else { return }
-        if let summary {
-            thinking.summary = summary
+        applyThinkingCompleted(AgentThinkingCompletedPayload(
+            turnID: turnID,
+            blockID: blockID,
+            summary: summary,
+            durationSeconds: durationSeconds,
+            timestamp: timestamp
+        ))
+    }
+
+    private func applyThinkingCompleted(_ payload: AgentThinkingCompletedPayload) {
+        let turnIndex = ensureActiveTurnIndex(preferredTurnID: payload.turnID, timestamp: payload.timestamp)
+        let explicitDuration = payload.durationSeconds.flatMap { $0 > 0.05 ? $0 : nil }
+
+        if let blockIndex = turns[turnIndex].blocks.lastIndex(where: { $0.id == payload.blockID }),
+           case var .thinking(thinking) = turns[turnIndex].blocks[blockIndex].content
+        {
+            if let authoritativeText = payload.text, !authoritativeText.isEmpty {
+                thinking.text = authoritativeText
+            }
+            if let summary = payload.summary {
+                thinking.summary = summary
+            }
+            thinking.isComplete = true
+            let elapsed = payload.timestamp.timeIntervalSince(turns[turnIndex].blocks[blockIndex].createdAt)
+            if let explicitDuration {
+                thinking.durationSeconds = explicitDuration
+            } else if let existing = thinking.durationSeconds, existing > 0.05 {
+                thinking.durationSeconds = existing
+            } else if elapsed > 0.05 {
+                thinking.durationSeconds = elapsed
+            } else {
+                thinking.durationSeconds = nil
+            }
+            turns[turnIndex].blocks[blockIndex].content = .thinking(thinking)
+            turns[turnIndex].blocks[blockIndex].isStreaming = false
+            turns[turnIndex].blocks[blockIndex].updatedAt = payload.timestamp
+            bumpRevision()
+            return
         }
-        thinking.isComplete = true
-        let elapsed = timestamp.timeIntervalSince(turns[turnIndex].blocks[blockIndex].createdAt)
-        if let durationSeconds, durationSeconds > 0.05 {
-            thinking.durationSeconds = durationSeconds
-        } else if let existing = thinking.durationSeconds, existing > 0.05 {
-            thinking.durationSeconds = existing
-        } else if elapsed > 0.05 {
-            thinking.durationSeconds = elapsed
-        } else {
-            thinking.durationSeconds = nil
-        }
-        turns[turnIndex].blocks[blockIndex].content = .thinking(thinking)
-        turns[turnIndex].blocks[blockIndex].isStreaming = false
-        turns[turnIndex].blocks[blockIndex].updatedAt = timestamp
+
+        // Allow authoritative thinking completion without a prior delta (e.g. Companion rollout replay).
+        guard let authoritativeText = payload.text, !authoritativeText.isEmpty else { return }
+        let block = AgentBlock(
+            id: payload.blockID,
+            isStreaming: false,
+            createdAt: payload.timestamp,
+            updatedAt: payload.timestamp,
+            content: .thinking(AgentThinkingBlock(
+                text: authoritativeText,
+                summary: payload.summary,
+                durationSeconds: explicitDuration,
+                isComplete: true
+            ))
+        )
+        turns[turnIndex].blocks.append(block)
         bumpRevision()
     }
 
@@ -644,6 +683,23 @@ final class AgentSessionState: Identifiable {
         bumpRevision()
     }
 
+    /// Applies a batch of normalized events while triggering at most one observation revision bump.
+    func applyEvents(_ events: [AgentNormalizedEvent]) {
+        guard !events.isEmpty else { return }
+        let wasSuppressing = isSuppressingRevisionBumps
+        isSuppressingRevisionBumps = true
+        defer {
+            isSuppressingRevisionBumps = wasSuppressing
+            if !wasSuppressing, hasDeferredRevisionBump {
+                hasDeferredRevisionBump = false
+                revision &+= 1
+            }
+        }
+        for event in events {
+            applyEvent(event)
+        }
+    }
+
     /// Applies one normalized adapter event to the session state.
     func applyEvent(_ event: AgentNormalizedEvent) {
         switch event {
@@ -704,13 +760,7 @@ final class AgentSessionState: Identifiable {
             applyThinkingDelta(payload)
 
         case let .thinkingCompleted(payload):
-            completeThinking(
-                blockID: payload.blockID,
-                summary: payload.summary,
-                durationSeconds: payload.durationSeconds,
-                turnID: payload.turnID,
-                timestamp: payload.timestamp
-            )
+            applyThinkingCompleted(payload)
 
         case let .toolCallUpdated(turnID, toolCall, timestamp):
             upsertToolCall(toolCall, turnID: turnID, timestamp: timestamp)
@@ -789,6 +839,9 @@ final class AgentSessionState: Identifiable {
                 lastError = message
             }
             bumpRevision()
+
+        case let .batch(events):
+            applyEvents(events)
         }
     }
 
@@ -878,7 +931,11 @@ final class AgentSessionState: Identifiable {
     // MARK: - Private helpers
 
     private func bumpRevision() {
-        revision &+= 1
+        if isSuppressingRevisionBumps {
+            hasDeferredRevisionBump = true
+        } else {
+            revision &+= 1
+        }
     }
 
     private func resolveTurnIndex(preferredTurnID: String?) -> Int? {

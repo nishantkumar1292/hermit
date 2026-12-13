@@ -540,19 +540,22 @@ struct CanvasBlockPatch: Codable, Equatable {
     var runState: CanvasRunState
     var turnIsStreaming: Bool
     var appendIfMissing: Bool
+    var tokenUsage: CanvasTokenUsage?
 
     init(
         turnID: String,
         block: CanvasBlock,
         runState: CanvasRunState = .running,
         turnIsStreaming: Bool = true,
-        appendIfMissing: Bool = false
+        appendIfMissing: Bool = false,
+        tokenUsage: CanvasTokenUsage? = nil
     ) {
         self.turnID = turnID
         self.block = block
         self.runState = runState
         self.turnIsStreaming = turnIsStreaming
         self.appendIfMissing = appendIfMissing
+        self.tokenUsage = tokenUsage
     }
 }
 
@@ -678,11 +681,10 @@ enum CanvasSnapshotDiff {
               prevTurn.role == nextTurn.role,
               prevTurn.userPrompt == nextTurn.userPrompt,
               prevTurn.attachments == nextTurn.attachments,
-              prevTurn.tokenUsage == nextTurn.tokenUsage,
               !nextTurn.blocks.isEmpty
         else { return nil }
 
-        // Case 1: Same block count and only the final block's payload updated.
+        // Case 1: Same block count and only the final block's payload updated (with optional tokenUsage update).
         if prevTurn.blocks.count == nextTurn.blocks.count {
             let lastBlockIndex = nextTurn.blocks.count - 1
             for index in 0 ..< lastBlockIndex where prevTurn.blocks[index] != nextTurn.blocks[index] {
@@ -700,7 +702,8 @@ enum CanvasSnapshotDiff {
                 block: nextBlock,
                 runState: next.runState,
                 turnIsStreaming: nextTurn.isStreaming,
-                appendIfMissing: false
+                appendIfMissing: false,
+                tokenUsage: nextTurn.tokenUsage
             )
         }
 
@@ -718,7 +721,8 @@ enum CanvasSnapshotDiff {
                 block: added,
                 runState: next.runState,
                 turnIsStreaming: nextTurn.isStreaming,
-                appendIfMissing: true
+                appendIfMissing: true,
+                tokenUsage: nextTurn.tokenUsage
             )
         }
 
