@@ -40,7 +40,9 @@ final class SurfaceIncubator {
     /// succeed; `TerminalSurface.makeNSView` pulls it back out when the tab is
     /// viewed.
     func warm(_ pane: Pane) {
-        guard pane.nsView?.surface == nil else { return }
+        // Dedicated Rich Agent Canvas panes manage their own native harness
+        // lifecycle and spawn a Ghostty shell only on explicit Raw PTY / Peek PTY.
+        guard pane.viewMode != .agentCanvas, pane.nsView?.surface == nil else { return }
         let scroll = pane.ensureScrollView()
         guard let content = window.contentView else { return }
         scroll.frame = content.bounds

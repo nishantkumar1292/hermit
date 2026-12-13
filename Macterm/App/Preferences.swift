@@ -938,6 +938,11 @@ final class Preferences {
 
     // MARK: - Session
 
+    /// Default harness preselected in the New Agent Tab launcher (`codex`, `claude`, `antigravity`, `customACP`).
+    var defaultAgentHarness: String {
+        didSet { Keys.defaultAgentHarness.write(defaultAgentHarness, to: defaults) }
+    }
+
     /// Persisted so the app re-opens to the last-used project on launch.
     var activeProjectID: UUID? {
         didSet {
@@ -1060,6 +1065,7 @@ final class Preferences {
         tabSwitcherPosition = Keys.tabSwitcherPosition.read(defaults)
         showProjectInsightsButton = Keys.showProjectInsightsButton.read(defaults)
         copyModeKeymap = Keys.copyModeKeymap.read(defaults)
+        defaultAgentHarness = Keys.defaultAgentHarness.read(defaults)
         Self.runOneTimeMigrations(defaults: defaults)
     }
 
@@ -1263,6 +1269,7 @@ final class Preferences {
         static let tabSwitcherPosition = PreferenceStorageKey("macterm.toolbar.tabSwitcherPosition", default: TabSwitcherPosition.trailing)
         static let showProjectInsightsButton = PreferenceStorageKey("macterm.toolbar.showProjectInsightsButton", default: true)
         static let copyModeKeymap = PreferenceStorageKey("macterm.copyMode.keymap", default: CopyModeKeymap.vim)
+        static let defaultAgentHarness = PreferenceStorageKey("macterm.agent.defaultHarness", default: "codex")
 
         static let loadsDefaultGhosttyConfigFiles = "macterm.ghostty.loadsDefaultConfigFiles"
         static let customGhosttyConfigPaths = "macterm.ghostty.customConfigPaths"

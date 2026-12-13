@@ -151,7 +151,9 @@ struct MainWindow: View {
             } action: { width in
                 // Below the column's 140 minimum means mid-collapse; keep
                 // the last open width for the peek's exit threshold.
-                if width >= 100 { recordNativeSidebarWidth(width) }
+                if width >= 100 {
+                    recordNativeSidebarWidth(width)
+                }
             }
             // Hiding the toolbar removes the chrome but SwiftUI keeps its
             // titlebar safe-area inset reserved; ignoring it is what lets
@@ -312,6 +314,11 @@ struct MainWindow: View {
             NewRemoteProjectSheet()
         }
         .sheet(
+            isPresented: $windowState.isNewAgentTabSheetPresented,
+            onDismiss: { appState.restoreFocusToActivePane() },
+            content: { NewAgentTabSheet() }
+        )
+        .sheet(
             item: $windowState.passwordEditor,
             onDismiss: { appState.restoreFocusToActivePane() },
             content: { PasswordEditorSheet(request: $0, vault: .shared) }
@@ -326,7 +333,9 @@ struct MainWindow: View {
             appState.openSettings = { [openSettings] in openSettings() }
         }
         .onDisappear {
-            if let attachedWindow { appState.windowDidClose(attachedWindow) }
+            if let attachedWindow {
+                appState.windowDidClose(attachedWindow)
+            }
             cancelDeferredPeek()
             cancelDeferredUnpeek()
             cancelOverlayWindowExit()
@@ -366,7 +375,9 @@ struct MainWindow: View {
             initialSidebarVisibilityBeingApplied = nil
             let modelVisible = windowState.sidebarVisible
             let column: NavigationSplitViewVisibility = modelVisible ? .automatic : .detailOnly
-            if columnVisibility != column { columnVisibility = column }
+            if columnVisibility != column {
+                columnVisibility = column
+            }
         }
         .onChange(of: windowState.sidebarWidth) { _, width in
             // The restore sets the window's own width after this view was
@@ -379,7 +390,9 @@ struct MainWindow: View {
         }
         .onChange(of: windowState.sidebarVisible) { _, visible in
             let isInitialReconciliation = initialSidebarVisibilityBeingApplied == visible
-            if isInitialReconciliation { initialSidebarVisibilityBeingApplied = nil }
+            if isInitialReconciliation {
+                initialSidebarVisibilityBeingApplied = nil
+            }
             cancelDeferredPeek()
             cancelDeferredUnpeek()
             cancelOverlayWindowExit()
@@ -394,7 +407,9 @@ struct MainWindow: View {
                 activePeekStyle = nil
                 suppressPeekUntilExit = true
             }
-            if !visible { cancelSidebarWidthHandoff() }
+            if !visible {
+                cancelSidebarWidthHandoff()
+            }
             if !visible, !isInitialReconciliation {
                 // A shortcut hide collapses the column just like a peek's
                 // retraction. Both presentations wait for that one native
@@ -450,7 +465,9 @@ struct MainWindow: View {
             guard oldStyle != newStyle else { return }
             cancelDeferredPeek()
             cancelOverlayWindowExit()
-            if !windowState.sidebarVisible { cancelSidebarWidthHandoff() }
+            if !windowState.sidebarVisible {
+                cancelSidebarWidthHandoff()
+            }
             guard isPeeking, !windowState.sidebarVisible else { return }
             // The presentation that began the peek owns its full transition.
             // Finish it before the new preference can start a fresh peek.
@@ -485,7 +502,9 @@ struct MainWindow: View {
             }
         }
         .onReceive(NotificationCenter.default.publisher(for: NSMenu.didBeginTrackingNotification)) { _ in
-            if isOverlayPeeking { overlayMenuTrackingDepth += 1 }
+            if isOverlayPeeking {
+                overlayMenuTrackingDepth += 1
+            }
         }
         .onReceive(NotificationCenter.default.publisher(for: NSMenu.didEndTrackingNotification)) { _ in
             guard overlayMenuTrackingDepth > 0 else { return }
@@ -593,16 +612,22 @@ struct MainWindow: View {
                 ?? (point.x <= SidebarOverlayMetrics.hoverApproachWidth)
             lastHoverPoint = point
             cancelOverlayWindowExit()
-            if isResizingOverlay { return }
+            if isResizingOverlay {
+                return
+            }
             guard !windowState.sidebarVisible else { return }
             // Toggleable in Settings → Appearance → Sidebar. Checked here, not
             // at the modifier, so flipping it off mid-peek still retracts.
             guard preferences.peekSidebarWhenHidden else {
-                if isPeeking { endPeek() }
+                if isPeeking {
+                    endPeek()
+                }
                 return
             }
             if suppressPeekUntilExit {
-                if point.x > peekAcquisitionWidth { suppressPeekUntilExit = false }
+                if point.x > peekAcquisitionWidth {
+                    suppressPeekUntilExit = false
+                }
                 return
             }
             let shouldBegin = SidebarPeekInteraction.shouldBeginHover(
@@ -616,7 +641,9 @@ struct MainWindow: View {
                 if let style = activePeekStyle,
                    point.x <= SidebarPeekInteraction.exitEdge(style: style, sidebarWidth: sidebarWidth)
                 {
-                    if !suppressPeekUntilExit { cancelDeferredUnpeek() }
+                    if !suppressPeekUntilExit {
+                        cancelDeferredUnpeek()
+                    }
                 } else {
                     endPeek()
                 }
@@ -655,7 +682,9 @@ struct MainWindow: View {
     /// in the strip, generating no further events to retry on).
     private func beginPeek(whileOutsideWindow: Bool = false) {
         let style = preferences.sidebarPeekStyle
-        if whileOutsideWindow, !pointerIsWithinOverlayRetentionRegion { return }
+        if whileOutsideWindow, !pointerIsWithinOverlayRetentionRegion {
+            return
+        }
         let remaining = peekCollapseSettleTime.timeIntervalSinceNow
         guard remaining <= 0 else {
             guard deferredPeekTask == nil else { return }
@@ -691,7 +720,9 @@ struct MainWindow: View {
             // `activePeekStyle` is the transition state, so assigning it inside
             // the transaction animates the overlay's conditional mount.
             withAnimation(peekTransitionAnimation) { activePeekStyle = style }
-            if whileOutsideWindow, lastHoverPoint == nil { scheduleOverlayWindowExit() }
+            if whileOutsideWindow, lastHoverPoint == nil {
+                scheduleOverlayWindowExit()
+            }
             return
         }
         activePeekStyle = style
@@ -868,7 +899,9 @@ struct MainWindow: View {
         guard let pid = windowState.activeProjectID else { return nil }
         // The pinned and the scratch workspaces have no ProjectStore row; render
         // them through their synthetic projects.
-        if let synthetic = Project.synthetic(for: pid) { return synthetic }
+        if let synthetic = Project.synthetic(for: pid) {
+            return synthetic
+        }
         return projectStore.projects.first { $0.id == pid }
     }
 
@@ -884,7 +917,9 @@ struct MainWindow: View {
     private var activeTabTitle: String {
         guard let project = activeProject else { return "" }
         // A sentinel workspace has no project directory worth advertising.
-        if Project.isSynthetic(project.id) { return "" }
+        if Project.isSynthetic(project.id) {
+            return ""
+        }
         return project.path
     }
 }
@@ -1102,7 +1137,9 @@ struct WorkspaceView: View {
             // detach, and when the session itself ends the real pane's
             // own exit closes the tab, taking this view with it.
             onClosePane: { paneID in
-                if !view.isMirror { appState.handleProcessExit(paneID, projectID: project.id) }
+                if !view.isMirror {
+                    appState.handleProcessExit(paneID, projectID: project.id)
+                }
             },
             onCommandFinished: { paneID in acknowledge(paneID, in: view) },
             onAdaptiveBackgroundChange: { paneID, color in adopt(color, paneID: paneID, in: view) },
@@ -1123,7 +1160,9 @@ struct WorkspaceView: View {
                 draggedPaneID = value
                 // A drag that ended without a valid drop leaves no exited
                 // event behind; clear any stray preview.
-                if value == nil { dropResolution = nil }
+                if value == nil {
+                    dropResolution = nil
+                }
             }
         }
     }
@@ -1196,7 +1235,9 @@ struct WorkspaceView: View {
                 )
             }
         )
-        if view.isMirror { context.onMergeTab = nil }
+        if view.isMirror {
+            context.onMergeTab = nil
+        }
         return context
     }
 }
@@ -1321,7 +1362,9 @@ private struct WindowStyler: NSViewRepresentable {
         onWindowFrameChanged(window)
         // A window that opens already key never posts didBecomeKey, so
         // seed the app's notion of the frontmost project from it.
-        if window.isKeyWindow { onWindowBecameKey(window) }
+        if window.isKeyWindow {
+            onWindowBecameKey(window)
+        }
         // Intercept the close button to hide instead of close,
         // preserving terminal surfaces and running processes.
         coordinator.interceptClose(window: window)
@@ -1383,17 +1426,23 @@ private struct WindowStyler: NSViewRepresentable {
         var onWindowFrameChanged: (NSWindow) -> Void = { _ in }
 
         func windowDidResize(_ notification: Notification) {
-            if let window = notification.object as? NSWindow { onWindowFrameChanged(window) }
+            if let window = notification.object as? NSWindow {
+                onWindowFrameChanged(window)
+            }
             swiftuiDelegate?.windowDidResize?(notification)
         }
 
         func windowDidMove(_ notification: Notification) {
-            if let window = notification.object as? NSWindow { onWindowFrameChanged(window) }
+            if let window = notification.object as? NSWindow {
+                onWindowFrameChanged(window)
+            }
             swiftuiDelegate?.windowDidMove?(notification)
         }
 
         func windowDidBecomeKey(_ notification: Notification) {
-            if let window = notification.object as? NSWindow { onWindowBecameKey(window) }
+            if let window = notification.object as? NSWindow {
+                onWindowBecameKey(window)
+            }
             swiftuiDelegate?.windowDidBecomeKey?(notification)
         }
 
@@ -1429,7 +1478,9 @@ private struct WindowStyler: NSViewRepresentable {
             // the red close button while the app keeps running — when we're
             // shutting down, let the window actually close so the process can
             // exit instead of leaving an invisible window holding the app open.
-            if AppTerminationState.isTerminating { return true }
+            if AppTerminationState.isTerminating {
+                return true
+            }
             // Only the LAST visible terminal window hides (#345); any other
             // really closes, exactly as ⌘⇧W does. Hiding a second window made
             // it a zombie — see `AppDelegate.hidesInsteadOfClosing`.
@@ -1440,17 +1491,23 @@ private struct WindowStyler: NSViewRepresentable {
 
         /// Forward everything else to SwiftUI's delegate
         override func responds(to aSelector: Selector!) -> Bool {
-            if super.responds(to: aSelector) { return true }
+            if super.responds(to: aSelector) {
+                return true
+            }
             return swiftuiDelegate?.responds(to: aSelector) ?? false
         }
 
         override func forwardingTarget(for aSelector: Selector!) -> Any? {
-            if swiftuiDelegate?.responds(to: aSelector) == true { return swiftuiDelegate }
+            if swiftuiDelegate?.responds(to: aSelector) == true {
+                return swiftuiDelegate
+            }
             return super.forwardingTarget(for: aSelector)
         }
 
         deinit {
-            if let observer { NotificationCenter.default.removeObserver(observer) }
+            if let observer {
+                NotificationCenter.default.removeObserver(observer)
+            }
         }
     }
 }

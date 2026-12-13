@@ -37,7 +37,7 @@ When you hold the Recent Tab chord, `TabSwitcherOverlay` shows one card for each
   - `Sidebar` (with `SidebarOverlay`, `SidebarPresentationState` and `SidebarFolderDrop`).
   - `RowHoverTracker`: the hover of a control that a hover reveals, from an `NSTrackingArea` (the sidebar rows and the Keymaps clear badge).
   - `SplitTreeView`, and `AnimatedSplitView` with `SplitLayout`.
-  - `TerminalPane` and `TerminalSurface`.
+  - `TerminalPane` and `TerminalSurface` (dual-mode `.terminal` / `.agentCanvas`, see `Macterm/Agent/AGENTS.md`).
   - `PaneDragDrop`.
   - `CommandPalette` (with `PaletteListLayout`) and `HoverSelectionTracker`.
   - `TabSwitcherOverlay` and `TabSwitcherToolbarItem`.

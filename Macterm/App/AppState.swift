@@ -197,20 +197,28 @@ final class AppState {
         // This runs after `restoreSelection`, which is the first moment the
         // app knows which project to show — the window registered before that
         // and so still has none.
-        if first.activeProjectID == nil { first.activeProjectID = activeProjectID }
+        if first.activeProjectID == nil {
+            first.activeProjectID = activeProjectID
+        }
         guard !saved.isEmpty else {
             first.expandedProjects.subtract(prunedEmptyProjectIDs)
             finishDeadSessionLaunchPrune(persist: true)
             return
         }
         first.activeProjectID = restorableProjectID(saved[0].activeProjectID) ?? first.activeProjectID
-        if let width = saved[0].sidebarWidth { first.sidebarWidth = width }
-        if let visible = saved[0].sidebarVisible { first.sidebarVisible = visible }
+        if let width = saved[0].sidebarWidth {
+            first.sidebarWidth = width
+        }
+        if let visible = saved[0].sidebarVisible {
+            first.sidebarVisible = visible
+        }
         adoptPanelVisibility(from: saved[0])
         // After the project: making a project active opens its section, and
         // the saved set must win over that. Projects whose dead sessions were
         // all closed at launch stay collapsed.
-        if let expanded = saved[0].expandedProjectIDs { first.expandedProjects = Set(expanded) }
+        if let expanded = saved[0].expandedProjectIDs {
+            first.expandedProjects = Set(expanded)
+        }
         first.expandedProjects.subtract(prunedEmptyProjectIDs)
         if let frame = saved[0].frame {
             first.frame = frame
@@ -261,13 +269,17 @@ final class AppState {
         prunedEmptyProjectIDs = []
         let shouldPersist = persist && didPruneDeadSessionsAtLaunch
         didPruneDeadSessionsAtLaunch = false
-        if shouldPersist { persistWindows() }
+        if shouldPersist {
+            persistWindows()
+        }
     }
 
     /// Filter out the scratch workspace when every scratch tab ended at launch,
     /// so a restored window does not land on an empty synthetic workspace.
     private func restorableProjectID(_ id: UUID?) -> UUID? {
-        if id == ScratchTabs.projectID, !hasScratchTabs { return nil }
+        if id == ScratchTabs.projectID, !hasScratchTabs {
+            return nil
+        }
         return id
     }
 
@@ -316,7 +328,9 @@ final class AppState {
     private let windowStatesByNSWindow = NSMapTable<NSWindow, WindowState>.weakToStrongObjects()
 
     func canonicalWindowState(for nsWindow: NSWindow, proposed: WindowState) -> WindowState {
-        if let existing = windowStatesByNSWindow.object(forKey: nsWindow) { return existing }
+        if let existing = windowStatesByNSWindow.object(forKey: nsWindow) {
+            return existing
+        }
         windowStatesByNSWindow.setObject(proposed, forKey: nsWindow)
         registerWindow(proposed)
         return proposed
@@ -419,7 +433,9 @@ final class AppState {
     /// nothing and maintained by nothing — see `selectedTab(for:in:)`.
     private func recordRestoredTab(_ tabID: UUID?, in window: WindowState) {
         guard let project = window.activeProjectID, project != PinnedTabs.projectID, let tabID else { return }
-        if let ws = workspaces[project], !ws.tabs.contains(where: { $0.id == tabID }) { return }
+        if let ws = workspaces[project], !ws.tabs.contains(where: { $0.id == tabID }) {
+            return
+        }
         window.activeTabIDs[project] = tabID
     }
 
@@ -438,12 +454,20 @@ final class AppState {
                 window.activeProjectID = project
                 recordRestoredTab(restoring.activeTabID, in: window)
             }
-            if let width = restoring.sidebarWidth { window.sidebarWidth = width }
-            if let visible = restoring.sidebarVisible { window.sidebarVisible = visible }
+            if let width = restoring.sidebarWidth {
+                window.sidebarWidth = width
+            }
+            if let visible = restoring.sidebarVisible {
+                window.sidebarVisible = visible
+            }
             adoptPanelVisibility(from: restoring)
-            if let expanded = restoring.expandedProjectIDs { window.expandedProjects = Set(expanded) }
+            if let expanded = restoring.expandedProjectIDs {
+                window.expandedProjects = Set(expanded)
+            }
             window.expandedProjects.subtract(prunedEmptyProjectIDs)
-            if let frame = restoring.frame { window.frame = frame }
+            if let frame = restoring.frame {
+                window.frame = frame
+            }
             if pendingWindowRestores.isEmpty {
                 // `registerWindow` persists below, so clear without a second save.
                 finishDeadSessionLaunchPrune(persist: false)
@@ -460,7 +484,9 @@ final class AppState {
         }
         // A new window opens on whatever the user was last looking at, which
         // is both the useful default and what a single-window build did.
-        if window.activeProjectID == nil { window.activeProjectID = activeProjectID }
+        if window.activeProjectID == nil {
+            window.activeProjectID = activeProjectID
+        }
         // Listed before the frame moves: `setFrame` lays the window out at
         // once, and a window that renders its tab while it is not listed is
         // not in `renderingWindows`, so it owns nothing, has no shadow and
@@ -763,7 +789,9 @@ final class AppState {
     private func refreshShadow(of tab: TerminalTab, for window: WindowState) {
         let shape = tab.splitRoot.shapeSignature
         let existing = window.shadowTabs[tab.id]
-        if let existing, existing.mirrorShape == shape { return }
+        if let existing, existing.mirrorShape == shape {
+            return
+        }
         // By session, in tree order: a tab can hold two panes on one session
         // (`pane mirror`), and each needs a mirror of its own.
         var reusable: [String: [Pane]] = [:]
@@ -892,7 +920,9 @@ final class AppState {
            let ws = workspaces[projectID]
         {
             if let chosen = key.activeTabIDs[projectID], ws.tabs.contains(where: { $0.id == chosen }) {
-                if ws.activeTabID != chosen { ws.peekTab(chosen) }
+                if ws.activeTabID != chosen {
+                    ws.peekTab(chosen)
+                }
             } else if let current = ws.activeTabID {
                 key.activeTabIDs[projectID] = current
             }
@@ -964,7 +994,9 @@ final class AppState {
               let view = viewTab(for: projectID, in: key)
         else { return }
         if let sized = view.tab.splitRoot.findPane(id: paneID) {
-            if !isMirrored(sized) { assertSessionLeadership(sized) }
+            if !isMirrored(sized) {
+                assertSessionLeadership(sized)
+            }
         } else if let elsewhere = allAttachedPanes().first(where: { $0.id == paneID }),
                   isMirrored(elsewhere)
         {
@@ -993,7 +1025,9 @@ final class AppState {
             target.activeTabIDs.removeValue(forKey: ws.projectID)
         }
         reconcileWindowViews()
-        if target.id == keyWindowID { claimLeadershipForKeyWindow() }
+        if target.id == keyWindowID {
+            claimLeadershipForKeyWindow()
+        }
     }
 
     /// Install the hook on every workspace the dictionary holds. Runs from
@@ -1037,7 +1071,9 @@ final class AppState {
     /// A window that showed it turns the toggle on, once: the next save
     /// writes no per-window value, so this never fires again.
     private func adoptPanelVisibility(from snapshot: WindowSnapshot) {
-        if snapshot.projectMemoryPanelVisible == true { Preferences.shared.projectMemoryPanelVisible = true }
+        if snapshot.projectMemoryPanelVisible == true {
+            Preferences.shared.projectMemoryPanelVisible = true
+        }
     }
 
     var isCommandPaletteVisible: Bool {
@@ -1087,6 +1123,12 @@ final class AppState {
     var isNewRemoteProjectSheetPresented: Bool {
         get { keyOrFirstWindow?.isNewRemoteProjectSheetPresented ?? false }
         set { keyOrFirstWindow?.isNewRemoteProjectSheetPresented = newValue }
+    }
+
+    /// Presents the "New Agent Tab" sheet (`⌘⇧N`) in the key window, consumed by `MainWindow`.
+    var isNewAgentTabSheetPresented: Bool {
+        get { keyOrFirstWindow?.isNewAgentTabSheetPresented ?? false }
+        set { keyOrFirstWindow?.isNewAgentTabSheetPresented = newValue }
     }
 
     private var windowPersistTask: Task<Void, Never>?
@@ -1530,7 +1572,9 @@ final class AppState {
         pinnedLayoutStore = PinnedLayoutStore(directoryURL: projectFiles.configDirectoryURL)
         widgetLayoutStore = WidgetLayoutStore(directoryURL: projectFiles.configDirectoryURL)
         customPalettes = CustomPaletteStore(configDirectoryURL: projectFiles.configDirectoryURL, hotkeys: paletteHotkeys)
-        if let quickTerminal { adoptQuickTerminal(quickTerminal) }
+        if let quickTerminal {
+            adoptQuickTerminal(quickTerminal)
+        }
         let autoTileToken = NotificationCenter.default.addObserver(
             forName: .autoTilingEnabledDidChange,
             object: nil,
@@ -1666,7 +1710,9 @@ final class AppState {
         zmxRefreshInFlight = true
         Task { [weak self, zmx] in
             let sessions = await zmx.listSessions()
-            if let sessions { ZmxForegroundResolver.updateCache(sessions) }
+            if let sessions {
+                ZmxForegroundResolver.updateCache(sessions)
+            }
             let names = Set((sessions ?? []).filter(\.isRunning).map(\.name))
             await MainActor.run { self?.finishZmxRefresh(running: names) }
         }
@@ -1706,7 +1752,9 @@ final class AppState {
         // is pure churn under a busy workload. Only rebuild when the delay
         // actually changed (or no timer is scheduled). The one-shot timer
         // clears `pollTimer` when it fires, so a nil timer here always rebuilds.
-        if let existing = pollTimer, existing.isValid, pollTimerDelay == delay { return }
+        if let existing = pollTimer, existing.isValid, pollTimerDelay == delay {
+            return
+        }
         pollTimer?.invalidate()
         let timer = Timer(timeInterval: delay, repeats: false) { [weak self] _ in
             MainActor.assumeIsolated { self?.pollNow() }
@@ -1730,13 +1778,17 @@ final class AppState {
                     // pane: its host pushes its foreground through the pane's
                     // own connection (`Pane.receiveUnknownAPC`). Execution
                     // state still settles from output heartbeats below.
-                    if !pane.isRemote { pane.refreshForegroundProcess() }
+                    if !pane.isRemote {
+                        pane.refreshForegroundProcess()
+                    }
                     // An activity-sourced run whose output has been quiet past
                     // the window settles to `.done`. The output heartbeat is
                     // occlusion-independent, so silence is meaningful whether or
                     // not the pane is on screen — no occlusion special-casing.
                     pane.settleTerminalActivityIfQuiet()
-                    if pane.executionState == .running { sawBusyPane = true }
+                    if pane.executionState == .running {
+                        sawBusyPane = true
+                    }
                     didAcknowledgeCompletion = acknowledgeFinishedCommandIfActive(
                         paneID: pane.id,
                         projectID: projectID,
@@ -1746,7 +1798,9 @@ final class AppState {
             }
         }
         lastPollSawBusyPane = sawBusyPane
-        if didAcknowledgeCompletion { saveWorkspaces() }
+        if didAcknowledgeCompletion {
+            saveWorkspaces()
+        }
         // A pinned pane's foreground changing (a command started or ended) is
         // the cue to re-capture its tab's declaration, so the respawn recipe
         // tracks what the tab is actually doing — not just what it did at pin
@@ -1826,7 +1880,9 @@ final class AppState {
                 let afterPanes = afterTabs.reduce(0) { $0 + $1.splitRoot.allPanes().count }
                 if afterPanes < beforePanes {
                     prunedAny = true
-                    if afterTabs.isEmpty { prunedEmpty.insert(snap.projectID) }
+                    if afterTabs.isEmpty {
+                        prunedEmpty.insert(snap.projectID)
+                    }
                 }
             }
         }
@@ -1849,7 +1905,9 @@ final class AppState {
             )
             let beforeQuick = WorkspaceSerializer.paneSnapshots(in: savedQuick.splitRoot).count
             let afterQuick = prunedQuick.map { WorkspaceSerializer.paneSnapshots(in: $0.splitRoot).count } ?? 0
-            if afterQuick < beforeQuick { prunedAny = true }
+            if afterQuick < beforeQuick {
+                prunedAny = true
+            }
             restoredQuickTerminal = prunedQuick
         } else {
             restoredQuickTerminal = nil
@@ -1913,7 +1971,9 @@ final class AppState {
                 for pane in WorkspaceSerializer.paneSnapshots(in: tab.splitRoot)
                     where !ProjectPath.isRemote(pane.projectPath)
                 {
-                    if let name = pane.sessionName { names.insert(name) }
+                    if let name = pane.sessionName {
+                        names.insert(name)
+                    }
                 }
             }
         }
@@ -1921,7 +1981,9 @@ final class AppState {
             for pane in WorkspaceSerializer.paneSnapshots(in: quick.splitRoot)
                 where !ProjectPath.isRemote(pane.projectPath)
             {
-                if let name = pane.sessionName { names.insert(name) }
+                if let name = pane.sessionName {
+                    names.insert(name)
+                }
             }
         }
         return names
@@ -2041,6 +2103,7 @@ final class AppState {
     /// warmed at project selection, pinned restore, or CLI creation. Read its
     /// project at exit time: a tab may have moved since it was warmed.
     private func warmPane(_ pane: Pane) {
+        guard pane.viewMode != .agentCanvas else { return }
         incubatePane(pane)
         pane.nsView?.onProcessExit = { [weak self, weak pane] in
             guard let self, let pane else { return }
@@ -2087,6 +2150,7 @@ final class AppState {
         workspace.tabs
             .filter { $0.id != workspace.activeTabID }
             .flatMap { $0.splitRoot.allPanes() }
+            .filter { $0.viewMode != .agentCanvas }
     }
 
     // MARK: - Remote reconnect (#281)
@@ -2126,7 +2190,9 @@ final class AppState {
         let now = Date()
         var sessions: Set<String> = []
         for pane in ws.tabs.flatMap({ $0.splitRoot.allPanes() }) where pane.isRemote {
-            if let destination, pane.remoteDestination != destination { continue }
+            if let destination, pane.remoteDestination != destination {
+                continue
+            }
             guard pane.isDisconnected else {
                 reconnectPolicy.observeAlive(pane.id, now: now)
                 continue
@@ -2190,7 +2256,11 @@ final class AppState {
         /// session and cannot stop the real first launch from ending them.
         static let preferences = OnceFlag(
             read: { PasswordVault.isHermetic || Preferences.shared.endedV1Sessions },
-            write: { if !PasswordVault.isHermetic { Preferences.shared.endedV1Sessions = true } }
+            write: {
+                if !PasswordVault.isHermetic {
+                    Preferences.shared.endedV1Sessions = true
+                }
+            }
         )
     }
 
@@ -2297,7 +2367,9 @@ final class AppState {
             let focused = survivors.first { workspaces[$0.projectID]?.activeTab?.focusedPaneID == $0.id }
             guard let heir = focused ?? survivors.first else { continue }
             sessionLeaders[pane.sessionName] = heir.id
-            if !heir.isRemote { _ = sendClaim(heir) }
+            if !heir.isRemote {
+                _ = sendClaim(heir)
+            }
         }
     }
 
@@ -2329,7 +2401,9 @@ final class AppState {
     func isMirrored(_ pane: Pane) -> Bool {
         var seen = false
         for candidate in allAttachedPanes() where candidate.sessionName == pane.sessionName {
-            if seen { return true }
+            if seen {
+                return true
+            }
             seen = true
         }
         return false
@@ -2454,7 +2528,9 @@ final class AppState {
         logger.debug(
             "claim \(pane.sessionName, privacy: .public) by \(pane.id, privacy: .public) delivered=\(delivered, privacy: .public)"
         )
-        if delivered { sessionLeaders[pane.sessionName] = pane.id }
+        if delivered {
+            sessionLeaders[pane.sessionName] = pane.id
+        }
     }
 
     /// Writes the zmx leadership claim into the pane's pty, reporting whether
@@ -2645,7 +2721,9 @@ final class AppState {
         for path in paths {
             selected = store.create(name: (path as NSString).lastPathComponent, path: path)
         }
-        if let selected { selectProject(selected, in: window) }
+        if let selected {
+            selectProject(selected, in: window)
+        }
         return selected
     }
 
@@ -2698,7 +2776,9 @@ final class AppState {
         for window in windows where window.activeProjectID == projectID {
             window.activeProjectID = nil
         }
-        if activeProjectID == projectID { activeProjectID = nil }
+        if activeProjectID == projectID {
+            activeProjectID = nil
+        }
         reconcileWindowViews()
     }
 
@@ -2727,7 +2807,9 @@ final class AppState {
         vacateWindows(showing: projectID)
         // Every removal path comes through here, so a removed project's
         // memory never outlives it.
-        if ProjectMemory.isSupported { ProjectMemory.shared.forget(projectID) }
+        if ProjectMemory.isSupported {
+            ProjectMemory.shared.forget(projectID)
+        }
     }
 
     func removeProject(_ projectID: UUID) {
@@ -2890,7 +2972,9 @@ final class AppState {
     /// Returns the configured project root. A sentinel workspace (pinned,
     /// scratch) has none, and its synthetic project names home.
     func configuredProjectDirectory(projectID: UUID, projects: [Project]) -> String? {
-        if let synthetic = Project.synthetic(for: projectID) { return synthetic.path }
+        if let synthetic = Project.synthetic(for: projectID) {
+            return synthetic.path
+        }
         return projects.first(where: { $0.id == projectID })?.path
     }
 
@@ -3137,12 +3221,16 @@ final class AppState {
         // Detach without destroying: the same tree/zoom/focus repair as
         // `removePane`, minus the surface teardown — the pane lives on.
         sourceTab.splitRoot = remaining
-        if sourceTab.zoomedPaneID == paneID { sourceTab.zoomedPaneID = nil }
+        if sourceTab.zoomedPaneID == paneID {
+            sourceTab.zoomedPaneID = nil
+        }
         sourceTab.paneFocusHistory.remove(paneID)
         if sourceTab.focusedPaneID == paneID {
             sourceTab.focusedPaneID = sourceTab.nextFocusAfterClose()
         }
-        if Preferences.shared.autoTilingEnabled { sourceTab.splitRoot.rebalanced() }
+        if Preferences.shared.autoTilingEnabled {
+            sourceTab.splitRoot.rebalanced()
+        }
 
         if sourceProjectID != destProjectID {
             pane.rebind(projectID: destProjectID)
@@ -3179,7 +3267,9 @@ final class AppState {
         guard let ws = workspaces[projectID] else { return }
         let before = ws.tabs.map(\.id)
         ws.moveTab(tabID, toIndex: destination)
-        if ws.tabs.map(\.id) != before { saveWorkspaces() }
+        if ws.tabs.map(\.id) != before {
+            saveWorkspaces()
+        }
     }
 
     /// Where Move Tab Up (`step` -1) or Move Tab Down (`step` 1) would put
@@ -3356,7 +3446,9 @@ final class AppState {
     /// not erase a frame already collected, so a pane whose woken renderer has
     /// not drawn yet keeps showing its last picture rather than blanking.
     private func store(_ preview: PanePreview, for paneID: UUID) {
-        if preview.image == nil, panePreviews[paneID]?.image != nil { return }
+        if preview.image == nil, panePreviews[paneID]?.image != nil {
+            return
+        }
         panePreviews[paneID] = preview
     }
 
@@ -3445,7 +3537,9 @@ final class AppState {
     /// same two sources `selectTabByIndex` selects from. It is what bounds
     /// digit accumulation, so the two must keep counting the same things.
     func selectableTabCount(projectID: UUID) -> Int {
-        if projectID == PinnedTabs.projectID { return pinnedRecords.count }
+        if projectID == PinnedTabs.projectID {
+            return pinnedRecords.count
+        }
         return workspaces[projectID]?.tabs.count ?? 0
     }
 
@@ -3618,7 +3712,9 @@ final class AppState {
             command: command,
             newPaneWorkingDirectory: newPaneDirectory
         )
-        if !created.isEmpty { saveWorkspaces() }
+        if !created.isEmpty {
+            saveWorkspaces()
+        }
         return created
     }
 

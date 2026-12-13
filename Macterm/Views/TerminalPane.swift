@@ -15,11 +15,77 @@ struct TerminalPane: View {
     let onSplitRequest: (SplitDirection, SplitPosition) -> Void
     let onZoomRequest: () -> Void
 
+    @Environment(AppState.self)
+    private var appState: AppState?
+
+    private var showsRichAgentCanvas: Bool {
+        pane.viewMode == .agentCanvas && !pane.isMirror
+    }
+
+    private var hasUnrecognizedPTYPrompt: Bool {
+        if case .unrecognizedPTYPrompt = pane.agentController?.state.pendingPrompt {
+            return true
+        }
+        return false
+    }
+
+    /// True while `AgentInlinePTYDrawer` is actively hosting the pane's live
+    /// `SurfaceScrollView`, so the background hidden host steps aside.
+    private var inlinePTYDrawerOwnsSurface: Bool {
+        showsRichAgentCanvas && pane.nsView != nil && (pane.isInlinePTYDrawerVisible || hasUnrecognizedPTYPrompt)
+    }
+
     var body: some View {
+        ZStack {
+            // Keep the Ghostty surface alive whenever we are in `.terminal` mode
+            // OR when a Companion Mode pane has a live PTY whose inline drawer is
+            // currently closed. Never destroy `GhosttyTerminalNSView` on mode toggle.
+            if !showsRichAgentCanvas || (pane.nsView != nil && !inlinePTYDrawerOwnsSurface) {
+                terminalBody(isHiddenBehindCanvas: showsRichAgentCanvas)
+                    .opacity(showsRichAgentCanvas ? 0 : 1)
+                    .allowsHitTesting(!showsRichAgentCanvas)
+            }
+
+            if showsRichAgentCanvas {
+                if let controller = pane.agentController {
+                    AgentPaneView(
+                        pane: pane,
+                        controller: controller,
+                        focused: focused,
+                        isZoomed: isZoomed,
+                        isSplit: isSplit,
+                        isNonLeaderMirror: isNonLeaderMirror,
+                        onFocus: onFocus,
+                        onProcessExit: onProcessExit,
+                        onCommandFinished: onCommandFinished,
+                        onAdaptiveBackgroundChange: onAdaptiveBackgroundChange,
+                        onSplitRequest: onSplitRequest,
+                        onZoomRequest: onZoomRequest
+                    )
+                } else {
+                    // Restored dedicated agent pane: lazily start and resume its controller.
+                    VStack(spacing: 10) {
+                        ProgressView()
+                            .controlSize(.small)
+                        Text("Resuming agent session…")
+                            .font(.callout)
+                            .foregroundStyle(MactermTheme.fgMuted)
+                    }
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+                    .background(MactermTheme.bg)
+                    .task(id: pane.id) {
+                        appState?.ensureAgentController(for: pane)
+                    }
+                }
+            }
+        }
+    }
+
+    private func terminalBody(isHiddenBehindCanvas: Bool) -> some View {
         // The search bar sits above the terminal surface in a VStack, so showing
         // it pushes the terminal content down rather than overlaying it.
         VStack(spacing: 0) {
-            if pane.searchState.isVisible {
+            if !isHiddenBehindCanvas, pane.searchState.isVisible {
                 TerminalSearchBar(
                     searchState: pane.searchState,
                     onNavigateNext: { pane.nsView?.navigateSearch(direction: .next) },
@@ -40,10 +106,11 @@ struct TerminalPane: View {
 
             TerminalSurface(
                 pane: pane,
-                focused: focused,
+                focused: focused && !isHiddenBehindCanvas,
                 isZoomed: isZoomed,
                 isSplit: isSplit,
                 isNonLeaderMirror: isNonLeaderMirror,
+                isHiddenInLayout: isHiddenBehindCanvas,
                 // Read here (not just passed through) so the observation
                 // dependency registers: an orphaned-with-no-host bump must
                 // re-render this subtree — see Pane.surfaceReattachTick.
@@ -58,56 +125,68 @@ struct TerminalPane: View {
             // Overlays anchor to the surface, not the VStack, so the search
             // bar (above) never shifts them.
             .overlay(alignment: .bottomLeading) {
-                if let url = pane.hoverURL {
+                if !isHiddenBehindCanvas, let url = pane.hoverURL {
                     LinkHoverBanner(url: url)
                 }
             }
             .overlay(alignment: .topTrailing) {
                 // The pane's badges, one row in the trailing corner, in this
-                // order from the left: Read-Only, Copy Mode, Zoomed, then the
-                // lock. The Zoomed pill is here too, not on the tab: a zoomed
-                // pane is the only pane on screen, and one row cannot overlap
-                // itself.
-                HStack(spacing: 6) {
-                    // Read-Only pill: libghostty sends no input to the pty.
-                    // A click turns read-only off.
-                    if pane.isReadOnly {
-                        ModePill(
-                            title: String(localized: "Read-Only"),
-                            systemImage: "eye",
-                            help: String(localized: "Turn off read-only")
-                        ) { [weak pane] in
-                            pane?.nsView?.sendBindingAction("toggle_readonly")
+                // order from the left: Rich View (when an agent runs), Read-Only,
+                // Copy Mode, Zoomed, then the lock. The Zoomed pill is here too,
+                // not on the tab: a zoomed pane is the only pane on screen, and
+                // one row cannot overlap itself.
+                if !isHiddenBehindCanvas {
+                    HStack(spacing: 6) {
+                        if !pane.isMirror, pane.effectiveAgentIcon != nil || pane.agentController != nil {
+                            ModePill(
+                                title: String(localized: "Rich View"),
+                                systemImage: "sparkles",
+                                help: String(localized: "Switch to rich agent view (⇧⌘M)")
+                            ) { [weak appState, weak pane] in
+                                guard let pane else { return }
+                                appState?.toggleAgentViewMode(for: pane)
+                            }
+                        }
+                        // Read-Only pill: libghostty sends no input to the pty.
+                        // A click turns read-only off.
+                        if pane.isReadOnly {
+                            ModePill(
+                                title: String(localized: "Read-Only"),
+                                systemImage: "eye",
+                                help: String(localized: "Turn off read-only")
+                            ) { [weak pane] in
+                                pane?.nsView?.sendBindingAction("toggle_readonly")
+                            }
+                        }
+                        // Copy-mode pill: the pane's keys move the selection, not
+                        // the shell. The Zoomed pill's chrome, since both are
+                        // modes that one click leaves. Per pane, since the mode is.
+                        if let label = pane.copyModeLabel {
+                            ModePill(
+                                title: label,
+                                systemImage: "character.cursor.ibeam",
+                                help: String(localized: "Leave copy mode")
+                            ) { [weak pane] in
+                                pane?.nsView?.copyMode.exit()
+                            }
+                        }
+                        if isZoomed {
+                            ZoomIndicator(onExit: onZoomRequest)
+                                .transition(.opacity)
+                        }
+                        // Secure-input badge: the OS is shielding keystrokes for
+                        // this pane's password prompt (or the global toggle).
+                        // Focus-scoped, so at most one pane shows it.
+                        if focused, SecureInput.shared.enabled, GhosttyApp.shared.secureInputIndication {
+                            SecureInputBadge()
                         }
                     }
-                    // Copy-mode pill: the pane's keys move the selection, not
-                    // the shell. The Zoomed pill's chrome, since both are
-                    // modes that one click leaves. Per pane, since the mode is.
-                    if let label = pane.copyModeLabel {
-                        ModePill(
-                            title: label,
-                            systemImage: "character.cursor.ibeam",
-                            help: String(localized: "Leave copy mode")
-                        ) { [weak pane] in
-                            pane?.nsView?.copyMode.exit()
-                        }
-                    }
-                    if isZoomed {
-                        ZoomIndicator(onExit: onZoomRequest)
-                            .transition(.opacity)
-                    }
-                    // Secure-input badge: the OS is shielding keystrokes for
-                    // this pane's password prompt (or the global toggle).
-                    // Focus-scoped, so at most one pane shows it.
-                    if focused, SecureInput.shared.enabled, GhosttyApp.shared.secureInputIndication {
-                        SecureInputBadge()
-                    }
+                    .padding(8)
                 }
-                .padding(8)
             }
         }
         .background {
-            if let color = pane.adaptiveBackgroundColor {
+            if !isHiddenBehindCanvas, let color = pane.adaptiveBackgroundColor {
                 Color(cgColor: color)
             }
         }
@@ -156,7 +235,7 @@ private struct SecureInputBadge: View {
 /// The NSView itself is owned by `Pane` — this representable just returns the
 /// stored instance so SwiftUI lifecycle events (tab switches, split reshapes)
 /// don't destroy the underlying ghostty surface.
-private struct TerminalSurface: NSViewRepresentable {
+struct TerminalSurface: NSViewRepresentable {
     let pane: Pane
     let focused: Bool
     let isZoomed: Bool
@@ -164,6 +243,9 @@ private struct TerminalSurface: NSViewRepresentable {
     /// Another pane drives this session's pty size (#345), so this surface's
     /// frame is laid out for foreign geometry.
     let isNonLeaderMirror: Bool
+    /// True while parked behind the Rich Agent Canvas so the surface stays alive
+    /// at full frame with its Metal renderer asleep and AppKit hit-testing off.
+    var isHiddenInLayout = false
     /// Changes force `updateNSView` after an orphaned-with-no-host event.
     let reattachTick: Int
     let onFocus: () -> Void
@@ -220,27 +302,29 @@ private struct TerminalSurface: NSViewRepresentable {
 
     func makeNSView(context: Context) -> SurfaceHost {
         let host = SurfaceHost()
+        host.isHidden = isHiddenInLayout
         let scroll = pane.ensureScrollView()
         attach(scroll, to: host)
         let view = scroll.surfaceView
+        view.hiddenInLayout = isHiddenInLayout
         configure(view)
         // Defer surface creation until the view is actually in a window — the
         // Metal layer needs a non-zero size to initialize. The re-attach also
         // runs after the whole SwiftUI transaction, so it repairs the
         // teardown-order yank described on `SurfaceHost`.
-        DispatchQueue.main.async { [pane] in
+        DispatchQueue.main.async { [pane, isHiddenInLayout] in
             attach(scroll, to: host)
             if view.surface == nil, view.window != nil {
                 view.createSurface()
             }
-            if focused {
+            if focused, !isHiddenInLayout {
                 AdaptiveTerminalChrome.shared.focusDidChange(to: view)
                 // Not `in: view.window`: the host may not be in the window yet
                 // (see restoreFocusWhenAttached).
                 FocusRestoration.restoreFocusWhenAttached(to: pane.id, finder: { pane })
             }
         }
-        context.coordinator.wasFocused = focused
+        context.coordinator.wasFocused = focused && !isHiddenInLayout
         return host
     }
 
@@ -264,9 +348,11 @@ private struct TerminalSurface: NSViewRepresentable {
     }
 
     func updateNSView(_ host: SurfaceHost, context: Context) {
+        host.isHidden = isHiddenInLayout
         let scroll = pane.ensureScrollView()
         attach(scroll, to: host)
         let view = scroll.surfaceView
+        view.hiddenInLayout = isHiddenInLayout
         configure(view)
 
         // Create the surface now if it's still pending (e.g. the view was
@@ -275,11 +361,12 @@ private struct TerminalSurface: NSViewRepresentable {
             view.createSurface()
         }
 
+        let effectiveFocus = focused && !isHiddenInLayout
         let wasFocused = context.coordinator.wasFocused
-        context.coordinator.wasFocused = focused
-        view.isFocused = focused
+        context.coordinator.wasFocused = effectiveFocus
+        view.isFocused = effectiveFocus
         view.rendersForeignGeometry = isNonLeaderMirror
-        if focused, !wasFocused {
+        if effectiveFocus, !wasFocused {
             AdaptiveTerminalChrome.shared.focusDidChange(to: view)
             view.notifySurfaceFocused()
             // The user is looking at this pane now, so any banner still sitting
@@ -288,7 +375,7 @@ private struct TerminalSurface: NSViewRepresentable {
             NotificationHandler.shared.clearDelivered(paneID: pane.id)
             pane.acknowledgeBell()
             FocusRestoration.restoreFocusWhenAttached(to: pane.id, finder: { [pane] in pane })
-        } else if !focused, wasFocused {
+        } else if !effectiveFocus, wasFocused {
             view.notifySurfaceUnfocused()
         }
     }

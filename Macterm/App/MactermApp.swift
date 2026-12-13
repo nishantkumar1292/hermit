@@ -112,6 +112,7 @@ struct MactermApp: App {
                 }
                 Divider()
                 AppCommandMenuItem(command: .newTab, appState: appState, projectStore: projectStore, titleOverride: "New Tab")
+                AppCommandMenuItem(command: .newAgentTab, appState: appState, projectStore: projectStore, titleOverride: "New Agent Tab…")
                 AppCommandMenuItem(command: .openProject, appState: appState, projectStore: projectStore, titleOverride: "Open Project…")
             }
             CommandGroup(replacing: .toolbar) {
@@ -144,6 +145,24 @@ struct MactermApp: App {
             CommandGroup(replacing: .sidebar) {
                 AppCommandMenuItem(command: .toggleSidebar, appState: appState, projectStore: projectStore, titleOverride: "Toggle Sidebar")
                 ProjectInsightsMenuItem(appState: appState, projectStore: projectStore)
+                AppCommandMenuItem(
+                    command: .toggleAgentView,
+                    appState: appState,
+                    projectStore: projectStore,
+                    titleOverride: "Toggle Rich Agent View"
+                )
+                AppCommandMenuItem(
+                    command: .toggleAgentInspector,
+                    appState: appState,
+                    projectStore: projectStore,
+                    titleOverride: "Toggle Agent Inspector"
+                )
+                AppCommandMenuItem(
+                    command: .toggleAgentPTYDrawer,
+                    appState: appState,
+                    projectStore: projectStore,
+                    titleOverride: "Peek Raw Terminal"
+                )
                 AppCommandMenuItem(
                     command: .toggleCommandPalette,
                     appState: appState,
@@ -267,7 +286,9 @@ struct PendingDialogAlert: ViewModifier {
 
     private var dialog: AppState.PendingDialog? {
         guard let dialog = appState.pendingDialog, dialog.host == host else { return nil }
-        if host == .mainWindow, appState.dialogWindowID != windowID { return nil }
+        if host == .mainWindow, appState.dialogWindowID != windowID {
+            return nil
+        }
         return dialog
     }
 
@@ -280,7 +301,11 @@ struct PendingDialogAlert: ViewModifier {
             dialog?.title ?? "",
             isPresented: Binding(
                 get: { dialog != nil },
-                set: { if !$0 { appState.dismissPendingDialog(dialogID) } }
+                set: {
+                    if !$0 {
+                        appState.dismissPendingDialog(dialogID)
+                    }
+                }
             ),
             presenting: dialog
         ) { dialog in
@@ -406,7 +431,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 // SwiftUI's own window management (it can recreate the window,
                 // nilling the responder's weak `mainWindow` and breaking the
                 // key-window gate that guards every hotkey).
-                if self.mainWindow == nil { self.mainWindow = window }
+                if self.mainWindow == nil {
+                    self.mainWindow = window
+                }
                 self.mainAppResponder?.mainWindow = self.mainWindow
             }
         }
@@ -903,7 +930,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         // extending the number the last one built).
         KeyRouter.shared.registerFlagsHandler { [weak appState, weak mainResponder] event in
             let flags = event.modifierFlags.intersection(.deviceIndependentFlagsMask)
-            if !flags.contains(.command) { mainResponder?.endTabIndexChord() }
+            if !flags.contains(.command) {
+                mainResponder?.endTabIndexChord()
+            }
             guard let appState, appState.isTabCycling else { return }
             // Commit as soon as ANY modifier the Recent Tab binding needs is
             // released — read from the live binding rather than hardcoded to
@@ -925,7 +954,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         onTerminate?()
         // A command recorded in the last half second is still waiting for
         // its debounced write.
-        if ProjectMemory.isSupported { ProjectMemory.shared.store.flush() }
+        if ProjectMemory.isSupported {
+            ProjectMemory.shared.store.flush()
+        }
         // Quit is always a DETACH: every pane's session survives and reattaches
         // on relaunch — the quick terminal's included, since the snapshot saved
         // by onTerminate carries its tab alongside the workspaces. Nothing is
