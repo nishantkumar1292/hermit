@@ -78,6 +78,10 @@ enum FocusRestoration {
         if isEditingInlineName, (window?.firstResponder as? NSTextView)?.isFieldEditor == true {
             return
         }
+        if let pane = finder(), pane.viewMode == .agentCanvas, !pane.isInlinePTYDrawerVisible {
+            pane.focusAgentComposerAction?()
+            return
+        }
         if let window, let pane = finder(), let view = pane.nsView, view.window === window {
             window.makeFirstResponder(view)
             view.notifySurfaceFocused()

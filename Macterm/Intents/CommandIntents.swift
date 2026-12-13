@@ -79,6 +79,10 @@ enum MactermKeybind: String, AppEnum {
     case passwordManager = "password_manager"
     case files
     case capturePaletteScreenshot = "capture_palette_screenshot"
+    case newAgentTab = "new_agent_tab"
+    case toggleAgentView = "toggle_agent_view"
+    case toggleAgentInspector = "toggle_agent_inspector"
+    case toggleAgentPTYDrawer = "toggle_agent_pty_drawer"
 
     /// The action this case names, nil if it has been retired upstream.
     var hotkeyAction: HotkeyAction? { HotkeyAction(rawValue: rawValue) }
@@ -148,6 +152,10 @@ enum MactermKeybind: String, AppEnum {
         .passwordManager: "Password Manager",
         .files: "Files",
         .capturePaletteScreenshot: "Capture Palette",
+        .newAgentTab: "New Agent Tab",
+        .toggleAgentView: "Toggle Rich Agent View",
+        .toggleAgentInspector: "Toggle Agent Inspector",
+        .toggleAgentPTYDrawer: "Peek Raw Terminal",
     ]
 }
 

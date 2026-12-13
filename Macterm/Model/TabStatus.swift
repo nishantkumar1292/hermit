@@ -34,6 +34,20 @@ enum TabStatus: Int, CaseIterable, Comparable {
             self = .needsYou
             return
         }
+        if let state = pane.agentController?.state {
+            if state.runState.isAwaitingInput || state.pendingPrompt != nil {
+                self = .needsYou
+                return
+            }
+            if state.runState.isRunning {
+                self = .running
+                return
+            }
+            if case .error = state.runState {
+                self = .failed
+                return
+            }
+        }
         switch pane.executionState {
         case .running: self = .running
         case .done: self = pane.completionFailed ? .failed : .done

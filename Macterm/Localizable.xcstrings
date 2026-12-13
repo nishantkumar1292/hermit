@@ -486,6 +486,22 @@
         }
       }
     },
+    "%lld agents" : {
+      "localizations" : {
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%lld개 에이전트"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%lld 个智能体"
+          }
+        }
+      }
+    },
     "%lld commands ran in %@, the last one %@." : {
       "localizations" : {
         "en" : {
@@ -541,6 +557,44 @@
         }
       }
     },
+    "%lld steps" : {
+      "localizations" : {
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%lld단계"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%lld 步"
+          }
+        }
+      }
+    },
+    "%lld/%lld active" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "%1$lld/%2$lld active"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$lld/%2$lld 활성"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$lld/%2$lld 活跃"
+          }
+        }
+      }
+    },
     "%lldh %lldm" : {
       "comment" : "A duration in hours and minutes, as in 2h 5m",
       "localizations" : {
@@ -583,6 +637,54 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "%1$lld 分 %2$lld 秒"
+          }
+        }
+      }
+    },
+    "+%lld more in Inspector" : {
+      "localizations" : {
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "+%lld개 더 보기 (인스펙터)"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "在检查器中查看更多（+%lld）"
+          }
+        }
+      }
+    },
+    "0 matches" : {
+      "localizations" : {
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "일치 항목 0개"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "0 个匹配项"
+          }
+        }
+      }
+    },
+    "1 agent" : {
+      "localizations" : {
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "1개 에이전트"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "1 个智能体"
           }
         }
       }
@@ -875,6 +977,22 @@
         }
       }
     },
+    "ACP Command" : {
+      "localizations" : {
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ACP 명령"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ACP 命令"
+          }
+        }
+      }
+    },
     "Action" : {
       "localizations" : {
         "ko" : {
@@ -887,6 +1005,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "操作"
+          }
+        }
+      }
+    },
+    "Adapter Name" : {
+      "localizations" : {
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "어댑터 이름"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "适配器名称"
           }
         }
       }
@@ -1132,6 +1266,39 @@
         }
       }
     },
+    "Agent Needs Your Input" : {
+      "localizations" : {
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "에이전트가 입력을 기다립니다"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "智能体需要你的输入"
+          }
+        }
+      }
+    },
+    "Agents" : {
+      "comment" : "Agent inspector tab: subagents and Swarm",
+      "localizations" : {
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "에이전트"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "智能体"
+          }
+        }
+      }
+    },
     "All" : {
       "comment" : "Settings → Extensions: the filter that shows every extension",
       "localizations" : {
@@ -1145,6 +1312,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "全部"
+          }
+        }
+      }
+    },
+    "All discovered skills are shown above." : {
+      "localizations" : {
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "발견된 모든 스킬이 위에 표시됩니다."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "所有已发现的技能均显示在上方。"
           }
         }
       }
@@ -1295,6 +1478,54 @@
         }
       }
     },
+    "Answer directly in the live terminal" : {
+      "localizations" : {
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "실시간 터미널에서 직접 응답"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "在实时终端中直接回答"
+          }
+        }
+      }
+    },
+    "Anthropic Claude Code via stream-json" : {
+      "localizations" : {
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "stream-json을 통한 Anthropic Claude Code"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "通过 stream-json 使用 Anthropic Claude Code"
+          }
+        }
+      }
+    },
+    "Any Agent Client Protocol compatible CLI" : {
+      "localizations" : {
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Agent Client Protocol 호환 CLI"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "任意兼容 Agent Client Protocol 的 CLI"
+          }
+        }
+      }
+    },
     "Any command" : {
       "localizations" : {
         "ko" : {
@@ -1440,6 +1671,38 @@
         }
       }
     },
+    "Approval Policy" : {
+      "localizations" : {
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "승인 정책"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "审批策略"
+          }
+        }
+      }
+    },
+    "Approvals" : {
+      "localizations" : {
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "승인"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "审批"
+          }
+        }
+      }
+    },
     "Ask" : {
       "comment" : "A value of the macos-shortcuts setting",
       "localizations" : {
@@ -1457,6 +1720,39 @@
         }
       }
     },
+    "Ask %@…" : {
+      "localizations" : {
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@에게 질문…"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "向 %@ 提问…"
+          }
+        }
+      }
+    },
+    "Ask Always" : {
+      "comment" : "Agent approval policy: always ask before commands or edits",
+      "localizations" : {
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "항상 묻기"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "始终询问"
+          }
+        }
+      }
+    },
     "Asks for Touch ID, or your login password, before it fills in or shows a saved password. Macterm stores passwords in your login keychain." : {
       "localizations" : {
         "ko" : {
@@ -1469,6 +1765,39 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "在填充或显示已存储的密码之前，要求 Touch ID 或你的登录密码。Macterm 将密码存储在你的登录钥匙串中。"
+          }
+        }
+      }
+    },
+    "Attach files or images" : {
+      "localizations" : {
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "파일 또는 이미지 첨부"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "附加文件或图像"
+          }
+        }
+      }
+    },
+    "Auto-Approve" : {
+      "comment" : "Agent approval policy: approve routine edits automatically",
+      "localizations" : {
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "자동 승인"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "自动批准"
           }
         }
       }
@@ -1565,6 +1894,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "可用"
+          }
+        }
+      }
+    },
+    "Back to parent session (Esc)" : {
+      "localizations" : {
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "상위 세션으로 돌아가기 (Esc)"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "返回上级会话（Esc）"
           }
         }
       }
@@ -1728,6 +2073,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "在“访达”中浏览…"
+          }
+        }
+      }
+    },
+    "Cached" : {
+      "localizations" : {
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "캐시됨"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "已缓存"
           }
         }
       }
@@ -2071,6 +2432,23 @@
         }
       }
     },
+    "Changes" : {
+      "comment" : "Agent inspector tab: modified files and diffs",
+      "localizations" : {
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "변경 사항"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "更改"
+          }
+        }
+      }
+    },
     "Channel" : {
       "localizations" : {
         "ko" : {
@@ -2292,6 +2670,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "关闭 %lld 个标签页"
+          }
+        }
+      }
+    },
+    "Close Agent Inspector (⇧⌘I)" : {
+      "localizations" : {
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "에이전트 인스펙터 닫기 (⇧⌘I)"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "关闭智能体检查器（⇧⌘I）"
           }
         }
       }
@@ -2601,6 +2995,22 @@
         }
       }
     },
+    "Connection" : {
+      "localizations" : {
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "연결"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "连接"
+          }
+        }
+      }
+    },
     "Connects a disconnected pane to its session again when you wake the Mac or return to the app." : {
       "localizations" : {
         "ko" : {
@@ -2634,6 +3044,38 @@
         }
       }
     },
+    "Copied to clipboard" : {
+      "localizations" : {
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "클립보드에 복사되었습니다"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "已拷贝到剪贴板"
+          }
+        }
+      }
+    },
+    "Copied transcript as Markdown" : {
+      "localizations" : {
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "대화 기록을 Markdown으로 복사했습니다"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "已将转录内容拷贝为 Markdown"
+          }
+        }
+      }
+    },
     "Copy" : {
       "comment" : "Command palette: the Option action of an extension row that copies text",
       "localizations" : {
@@ -2663,6 +3105,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "拷贝链接"
+          }
+        }
+      }
+    },
+    "Copy Markdown Transcript" : {
+      "localizations" : {
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Markdown 대화 기록 복사"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "拷贝 Markdown 转录内容"
           }
         }
       }
@@ -2728,6 +3186,38 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "拷贝会话 ID"
+          }
+        }
+      }
+    },
+    "Copy session ID" : {
+      "localizations" : {
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "세션 ID 복사"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "拷贝会话 ID"
+          }
+        }
+      }
+    },
+    "Cost" : {
+      "localizations" : {
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "비용"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "费用"
           }
         }
       }
@@ -2808,6 +3298,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "光标拖尾"
+          }
+        }
+      }
+    },
+    "Custom ACP" : {
+      "localizations" : {
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "사용자 지정 ACP"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "自定义 ACP"
           }
         }
       }
@@ -2923,6 +3429,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "目录"
+          }
+        }
+      }
+    },
+    "Dismiss" : {
+      "localizations" : {
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "닫기"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "关闭"
           }
         }
       }
@@ -3355,6 +3877,38 @@
         }
       }
     },
+    "Find in canvas (⌘F)" : {
+      "localizations" : {
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "캔버스에서 찾기 (⌘F)"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "在画布中查找（⌘F）"
+          }
+        }
+      }
+    },
+    "Find in conversation…" : {
+      "localizations" : {
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "대화에서 찾기…"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "在对话中查找…"
+          }
+        }
+      }
+    },
     "Finder opens %lld more text file types with Macterm. To change a type back, select a file in Finder, choose File → Get Info, and change Open with." : {
       "localizations" : {
         "ko" : {
@@ -3644,6 +4198,22 @@
         }
       }
     },
+    "Full Terminal" : {
+      "localizations" : {
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "전체 터미널"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "完整终端"
+          }
+        }
+      }
+    },
     "General" : {
       "comment" : "Settings pane",
       "localizations" : {
@@ -3904,6 +4474,22 @@
         }
       }
     },
+    "Google Antigravity via ACP protocol" : {
+      "localizations" : {
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ACP 프로토콜을 통한 Google Antigravity"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "通过 ACP 协议使用 Google Antigravity"
+          }
+        }
+      }
+    },
     "Green" : {
       "comment" : "Project color tag",
       "localizations" : {
@@ -3917,6 +4503,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "绿色"
+          }
+        }
+      }
+    },
+    "Harness" : {
+      "localizations" : {
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "하네스"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "运行框架"
           }
         }
       }
@@ -3985,6 +4587,39 @@
         }
       }
     },
+    "Hide terminal drawer (⇧⌘P)" : {
+      "localizations" : {
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "터미널 서랍 가리기 (⇧⌘P)"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "隐藏终端抽屉（⇧⌘P）"
+          }
+        }
+      }
+    },
+    "High Risk" : {
+      "comment" : "Permission approval risk level",
+      "localizations" : {
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "높은 위험"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "高风险"
+          }
+        }
+      }
+    },
     "Host" : {
       "localizations" : {
         "ko" : {
@@ -4016,6 +4651,39 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "图标大小"
+          }
+        }
+      }
+    },
+    "Identifiers" : {
+      "localizations" : {
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "식별자"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "标识符"
+          }
+        }
+      }
+    },
+    "Idle" : {
+      "comment" : "Agent session status: idle",
+      "localizations" : {
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "유휴"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "空闲"
           }
         }
       }
@@ -4097,6 +4765,70 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "正在为 %@ 建立索引…"
+          }
+        }
+      }
+    },
+    "Initial Prompt (Optional)" : {
+      "localizations" : {
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "초기 프롬프트 (선택 사항)"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "初始提示（可选）"
+          }
+        }
+      }
+    },
+    "Input" : {
+      "localizations" : {
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "입력"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "输入"
+          }
+        }
+      }
+    },
+    "Inspect modified files" : {
+      "localizations" : {
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "수정된 파일 검사"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "检查已修改的文件"
+          }
+        }
+      }
+    },
+    "Inspector" : {
+      "localizations" : {
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "인스펙터"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "检查器"
           }
         }
       }
@@ -4215,6 +4947,22 @@
         }
       }
     },
+    "Interactive terminal prompt detected" : {
+      "localizations" : {
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "대화형 터미널 프롬프트가 감지되었습니다"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "检测到交互式终端提示"
+          }
+        }
+      }
+    },
     "Invalid file. Fix it in an editor to use it." : {
       "localizations" : {
         "ko" : {
@@ -4307,6 +5055,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "跳到顶部"
+          }
+        }
+      }
+    },
+    "Jump to latest" : {
+      "localizations" : {
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "최신 위치로 이동"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "跳至最新位置"
           }
         }
       }
@@ -4454,6 +5218,38 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "大"
+          }
+        }
+      }
+    },
+    "Launch Agent" : {
+      "localizations" : {
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "에이전트 실행"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "启动智能体"
+          }
+        }
+      }
+    },
+    "Launch in %@" : {
+      "localizations" : {
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@에서 실행"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "在 %@ 中启动"
           }
         }
       }
@@ -4651,6 +5447,39 @@
         }
       }
     },
+    "Live Companion" : {
+      "comment" : "Agent connection mode: tailing local session logs",
+      "localizations" : {
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "실시간 컴패니언"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "实时伴随"
+          }
+        }
+      }
+    },
+    "Live Terminal" : {
+      "localizations" : {
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "실시간 터미널"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "实时终端"
+          }
+        }
+      }
+    },
     "Load Ghostty's default config files" : {
       "localizations" : {
         "ko" : {
@@ -4711,6 +5540,23 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "登录到 %@"
+          }
+        }
+      }
+    },
+    "Low Risk" : {
+      "comment" : "Permission approval risk level",
+      "localizations" : {
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "낮은 위험"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "低风险"
           }
         }
       }
@@ -5154,6 +6000,38 @@
         }
       }
     },
+    "Model" : {
+      "localizations" : {
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "모델"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "模型"
+          }
+        }
+      }
+    },
+    "Modified Files" : {
+      "localizations" : {
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "수정된 파일"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "已修改的文件"
+          }
+        }
+      }
+    },
     "Morph cursor while moving" : {
       "localizations" : {
         "ko" : {
@@ -5346,6 +6224,23 @@
         }
       }
     },
+    "Native Protocol" : {
+      "comment" : "Agent connection mode: direct structured protocol",
+      "localizations" : {
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "네이티브 프로토콜"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "原生协议"
+          }
+        }
+      }
+    },
     "Needs You" : {
       "comment" : "Tooltip and VoiceOver label of a tab whose AI agent waits for an answer. A state, not a button",
       "localizations" : {
@@ -5359,6 +6254,119 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "等待你的回答"
+          }
+        }
+      }
+    },
+    "Never Ask" : {
+      "comment" : "Agent approval policy: run without approval prompts",
+      "localizations" : {
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "묻지 않음"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "从不询问"
+          }
+        }
+      }
+    },
+    "New Agent Tab" : {
+      "localizations" : {
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "새로운 에이전트 탭"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "新建智能体标签页"
+          }
+        }
+      }
+    },
+    "New Agent Tab…" : {
+      "localizations" : {
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "새로운 에이전트 탭…"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "新建智能体标签页…"
+          }
+        }
+      }
+    },
+    "New Antigravity Session" : {
+      "localizations" : {
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "새로운 Antigravity 세션"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "新建 Antigravity 会话"
+          }
+        }
+      }
+    },
+    "New Claude Session" : {
+      "localizations" : {
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "새로운 Claude 세션"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "新建 Claude 会话"
+          }
+        }
+      }
+    },
+    "New Codex Session" : {
+      "localizations" : {
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "새로운 Codex 세션"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "新建 Codex 会话"
+          }
+        }
+      }
+    },
+    "New Custom ACP Session…" : {
+      "localizations" : {
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "새로운 사용자 지정 ACP 세션…"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "新建自定义 ACP 会话…"
           }
         }
       }
@@ -5475,6 +6483,22 @@
         }
       }
     },
+    "New Tab (hold for Agent Session)" : {
+      "localizations" : {
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "새로운 탭 (길게 눌러 에이전트 세션 생성)"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "新建标签页（长按创建智能体会话）"
+          }
+        }
+      }
+    },
     "New Tab in %@" : {
       "localizations" : {
         "ko" : {
@@ -5487,6 +6511,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "在 %@ 中新建标签页"
+          }
+        }
+      }
+    },
+    "New Terminal Tab" : {
+      "localizations" : {
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "새로운 터미널 탭"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "新建终端标签页"
           }
         }
       }
@@ -5781,6 +6821,22 @@
         }
       }
     },
+    "No file edits recorded in this session yet." : {
+      "localizations" : {
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "이 세션에는 아직 기록된 파일 편집이 없습니다."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "此会话中尚未记录文件编辑。"
+          }
+        }
+      }
+    },
     "No keybinds match “%@”." : {
       "localizations" : {
         "ko" : {
@@ -6017,6 +7073,54 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "没有已存储的密码。"
+          }
+        }
+      }
+    },
+    "No skills discovered for this workspace." : {
+      "localizations" : {
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "이 작업 공간에서 발견된 스킬이 없습니다."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "未在此工作区中发现技能。"
+          }
+        }
+      }
+    },
+    "No slash commands advertised by this harness." : {
+      "localizations" : {
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "이 하네스에서 제공하는 슬래시 명령이 없습니다."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "此运行框架未提供斜杠命令。"
+          }
+        }
+      }
+    },
+    "No subagents spawned in this session yet." : {
+      "localizations" : {
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "이 세션에서 아직 생성된 하위 에이전트가 없습니다."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "此会话中尚未创建子智能体。"
           }
         }
       }
@@ -6407,6 +7511,23 @@
         }
       }
     },
+    "On Request" : {
+      "comment" : "Agent approval policy: ask when the agent requests permission",
+      "localizations" : {
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "요청 시"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "按需询问"
+          }
+        }
+      }
+    },
     "On-device model" : {
       "localizations" : {
         "ko" : {
@@ -6552,6 +7673,22 @@
         }
       }
     },
+    "Open Raw Terminal" : {
+      "localizations" : {
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "원시 터미널 열기"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "打开原始终端"
+          }
+        }
+      }
+    },
     "Open System Settings…" : {
       "localizations" : {
         "ko" : {
@@ -6564,6 +7701,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "打开系统设置…"
+          }
+        }
+      }
+    },
+    "Open Terminal" : {
+      "localizations" : {
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "터미널 열기"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "打开终端"
           }
         }
       }
@@ -6660,6 +7813,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "作为新项目打开：%@"
+          }
+        }
+      }
+    },
+    "Open file" : {
+      "localizations" : {
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "파일 열기"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "打开文件"
           }
         }
       }
@@ -6792,6 +7961,22 @@
         }
       }
     },
+    "OpenAI Codex via app-server JSON-RPC" : {
+      "localizations" : {
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "app-server JSON-RPC를 통한 OpenAI Codex"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "通过 app-server JSON-RPC 使用 OpenAI Codex"
+          }
+        }
+      }
+    },
     "Opening Text Files" : {
       "localizations" : {
         "ko" : {
@@ -6820,6 +8005,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "打开此本地目标可能会执行代码。"
+          }
+        }
+      }
+    },
+    "Or type a custom response…" : {
+      "localizations" : {
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "또는 사용자 지정 응답 입력…"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "或输入自定义回复…"
           }
         }
       }
@@ -6858,6 +8059,22 @@
         }
       }
     },
+    "Output" : {
+      "localizations" : {
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "출력"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "输出"
+          }
+        }
+      }
+    },
     "Output is not JSON: %@" : {
       "localizations" : {
         "ko" : {
@@ -6886,6 +8103,23 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "覆盖终端"
+          }
+        }
+      }
+    },
+    "PTY Fallback" : {
+      "comment" : "Agent connection mode: reading terminal output",
+      "localizations" : {
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "PTY 대체 모드"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "PTY 回退"
           }
         }
       }
@@ -7082,6 +8316,54 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "路径"
+          }
+        }
+      }
+    },
+    "Peek PTY" : {
+      "localizations" : {
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "PTY 미리보기"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "预览 PTY"
+          }
+        }
+      }
+    },
+    "Peek Raw Terminal" : {
+      "localizations" : {
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "원시 터미널 미리보기"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "预览原始终端"
+          }
+        }
+      }
+    },
+    "Peek Raw Terminal (⇧⌘P)" : {
+      "localizations" : {
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "원시 터미널 미리보기 (⇧⌘P)"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "预览原始终端（⇧⌘P）"
           }
         }
       }
@@ -7541,6 +8823,22 @@
         }
       }
     },
+    "Quick Actions" : {
+      "localizations" : {
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "빠른 동작"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "快速操作"
+          }
+        }
+      }
+    },
     "Quick Terminal" : {
       "comment" : "Settings pane",
       "localizations" : {
@@ -7602,6 +8900,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "要退出 %@ 吗？"
+          }
+        }
+      }
+    },
+    "Raw PTY" : {
+      "localizations" : {
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "원시 PTY"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "原始 PTY"
           }
         }
       }
@@ -7702,6 +9016,22 @@
         }
       }
     },
+    "Reasoning" : {
+      "localizations" : {
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "추론"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "推理"
+          }
+        }
+      }
+    },
     "Recent" : {
       "comment" : "Command palette: the section of recently visited projects",
       "localizations" : {
@@ -7715,6 +9045,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "最近"
+          }
+        }
+      }
+    },
+    "Recent Board Posts" : {
+      "localizations" : {
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "최근 보드 게시물"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "最近的公告板消息"
           }
         }
       }
@@ -7768,6 +9114,22 @@
         }
       }
     },
+    "Recommended" : {
+      "localizations" : {
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "추천됨"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "推荐"
+          }
+        }
+      }
+    },
     "Reconnect panes after a dropped connection" : {
       "localizations" : {
         "ko" : {
@@ -7797,6 +9159,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "红色"
+          }
+        }
+      }
+    },
+    "Refresh Skills & Commands" : {
+      "localizations" : {
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "스킬 및 명령 새로고침"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "刷新技能与命令"
           }
         }
       }
@@ -8378,6 +9756,22 @@
         }
       }
     },
+    "Resuming agent session…" : {
+      "localizations" : {
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "에이전트 세션 재개 중…"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "正在恢复智能体会话…"
+          }
+        }
+      }
+    },
     "Retry" : {
       "localizations" : {
         "ko" : {
@@ -8390,6 +9784,87 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "重试"
+          }
+        }
+      }
+    },
+    "Return to %@" : {
+      "localizations" : {
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@(으)로 돌아가기"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "返回 %@"
+          }
+        }
+      }
+    },
+    "Return to Root Session" : {
+      "localizations" : {
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "루트 세션으로 돌아가기"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "返回根会话"
+          }
+        }
+      }
+    },
+    "Reveal transcript in Finder" : {
+      "localizations" : {
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Finder에서 대화 기록 보기"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "在 Finder 中显示转录文件"
+          }
+        }
+      }
+    },
+    "Review" : {
+      "comment" : "Permission approval risk level",
+      "localizations" : {
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "검토"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "审查"
+          }
+        }
+      }
+    },
+    "Rich View" : {
+      "localizations" : {
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "리치 보기"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "富文本视图"
           }
         }
       }
@@ -8663,6 +10138,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "说出你在项目中进行到哪里：项目洞察摘要，或最后一条命令与尚未修复的失败。"
+          }
+        }
+      }
+    },
+    "Scratch Tabs" : {
+      "localizations" : {
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "스크래치 탭"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "草稿标签页"
           }
         }
       }
@@ -9010,6 +10501,22 @@
         }
       }
     },
+    "Send message (↩)" : {
+      "localizations" : {
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "메시지 보내기 (↩)"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "发送消息（↩）"
+          }
+        }
+      }
+    },
     "Send one key combination to a pane, such as ctrl+c, escape, or up." : {
       "localizations" : {
         "ko" : {
@@ -9070,6 +10577,39 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "分离窗格"
+          }
+        }
+      }
+    },
+    "Session" : {
+      "comment" : "Agent inspector tab: session metadata and actions",
+      "localizations" : {
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "세션"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "会话"
+          }
+        }
+      }
+    },
+    "Session ID" : {
+      "localizations" : {
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "세션 ID"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "会话 ID"
           }
         }
       }
@@ -9411,6 +10951,22 @@
         }
       }
     },
+    "Show active subagents and Swarm workers (⇧⌘I)" : {
+      "localizations" : {
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "활성 하위 에이전트 및 Swarm 워커 보기 (⇧⌘I)"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "显示活跃的子智能体与 Swarm 工作进程（⇧⌘I）"
+          }
+        }
+      }
+    },
     "Show new project button" : {
       "localizations" : {
         "ko" : {
@@ -9619,6 +11175,39 @@
         }
       }
     },
+    "Skills" : {
+      "comment" : "Agent inspector tab: skills and slash commands",
+      "localizations" : {
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "스킬"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "技能"
+          }
+        }
+      }
+    },
+    "Slash Commands" : {
+      "localizations" : {
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "슬래시 명령"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "斜杠命令"
+          }
+        }
+      }
+    },
     "Small" : {
       "comment" : "Sidebar icon size",
       "localizations" : {
@@ -9813,6 +11402,70 @@
         }
       }
     },
+    "Status" : {
+      "localizations" : {
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "상태"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "状态"
+          }
+        }
+      }
+    },
+    "Stop" : {
+      "localizations" : {
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "중단"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "停止"
+          }
+        }
+      }
+    },
+    "Stop current turn (Esc)" : {
+      "localizations" : {
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "현재 턴 중단 (Esc)"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "停止当前轮次（Esc）"
+          }
+        }
+      }
+    },
+    "Subagents" : {
+      "localizations" : {
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "하위 에이전트"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "子智能体"
+          }
+        }
+      }
+    },
     "Submit" : {
       "localizations" : {
         "ko" : {
@@ -9909,6 +11562,38 @@
         }
       }
     },
+    "Swarm" : {
+      "localizations" : {
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Swarm"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Swarm"
+          }
+        }
+      }
+    },
+    "Swarm · %lld" : {
+      "localizations" : {
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Swarm · %lld"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Swarm · %lld"
+          }
+        }
+      }
+    },
     "Switch to %@ in this pane" : {
       "localizations" : {
         "ko" : {
@@ -9921,6 +11606,54 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "在此窗格中切换到 %@"
+          }
+        }
+      }
+    },
+    "Switch to Raw Terminal" : {
+      "localizations" : {
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "원시 터미널로 전환"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "切换到原始终端"
+          }
+        }
+      }
+    },
+    "Switch to Rich Agent View" : {
+      "localizations" : {
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "리치 에이전트 보기로 전환"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "切换到富文本智能体视图"
+          }
+        }
+      }
+    },
+    "Switch to full raw terminal (⇧⌘M)" : {
+      "localizations" : {
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "전체 원시 터미널로 전환 (⇧⌘M)"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "切换到完整原始终端（⇧⌘M）"
           }
         }
       }
@@ -9941,6 +11674,22 @@
         }
       }
     },
+    "Switch to raw terminal (⇧⌘M)" : {
+      "localizations" : {
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "원시 터미널로 전환 (⇧⌘M)"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "切换到原始终端（⇧⌘M）"
+          }
+        }
+      }
+    },
     "Switch to remote project: %@" : {
       "localizations" : {
         "ko" : {
@@ -9953,6 +11702,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "切换到远程项目：%@"
+          }
+        }
+      }
+    },
+    "Switch to rich agent view (⇧⌘M)" : {
+      "localizations" : {
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "리치 에이전트 보기로 전환 (⇧⌘M)"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "切换到富文本智能体视图（⇧⌘M）"
           }
         }
       }
@@ -10903,6 +12668,22 @@
         }
       }
     },
+    "Threads" : {
+      "localizations" : {
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "스레드"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "线程"
+          }
+        }
+      }
+    },
     "Tip" : {
       "comment" : "Update channel: a build of every commit",
       "localizations" : {
@@ -10936,6 +12717,38 @@
         }
       }
     },
+    "Toggle Agent Inspector" : {
+      "localizations" : {
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "에이전트 인스펙터 전환"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "切换智能体检查器"
+          }
+        }
+      }
+    },
+    "Toggle Agent Inspector (⇧⌘I)" : {
+      "localizations" : {
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "에이전트 인스펙터 전환 (⇧⌘I)"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "切换智能体检查器（⇧⌘I）"
+          }
+        }
+      }
+    },
     "Toggle Project Insights" : {
       "localizations" : {
         "ko" : {
@@ -10964,6 +12777,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "切换快速终端"
+          }
+        }
+      }
+    },
+    "Toggle Rich Agent View" : {
+      "localizations" : {
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "리치 에이전트 보기 전환"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "切换富文本智能体视图"
           }
         }
       }
@@ -11045,6 +12874,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "顶部"
+          }
+        }
+      }
+    },
+    "Transcript" : {
+      "localizations" : {
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "대화 기록"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "转录内容"
           }
         }
       }
@@ -11173,6 +13018,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "请输入密码。密码有效后，Macterm 会提议更新存储的密码。"
+          }
+        }
+      }
+    },
+    "Type your answer…" : {
+      "localizations" : {
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "답변 입력…"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "输入你的回答…"
           }
         }
       }
@@ -11451,6 +13312,38 @@
         }
       }
     },
+    "Usage" : {
+      "localizations" : {
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "사용량"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "用量"
+          }
+        }
+      }
+    },
+    "Use" : {
+      "localizations" : {
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "사용"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "使用"
+          }
+        }
+      }
+    },
     "Use Saved Password" : {
       "localizations" : {
         "ko" : {
@@ -11552,6 +13445,39 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "可视行"
+          }
+        }
+      }
+    },
+    "Waiting" : {
+      "comment" : "Subagent status: waiting for messages or input",
+      "localizations" : {
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "대기 중"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "等待中"
+          }
+        }
+      }
+    },
+    "What would you like the agent to work on?" : {
+      "localizations" : {
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "에이전트가 어떤 작업을 하길 원하시나요?"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "你希望智能体处理什么任务？"
           }
         }
       }
@@ -11735,6 +13661,22 @@
         }
       }
     },
+    "Workspace" : {
+      "localizations" : {
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "작업 공간"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "工作区"
+          }
+        }
+      }
+    },
     "Worktrees" : {
       "localizations" : {
         "ko" : {
@@ -11899,6 +13841,150 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "[user@]host 或 ssh 别名"
+          }
+        }
+      }
+    },
+    "agent.effort.high" : {
+      "comment" : "Reasoning effort level",
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "High"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "높음"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "高"
+          }
+        }
+      }
+    },
+    "agent.effort.low" : {
+      "comment" : "Reasoning effort level",
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Low"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "낮음"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "低"
+          }
+        }
+      }
+    },
+    "agent.effort.max" : {
+      "comment" : "Reasoning effort level: maximum",
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Max"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "최대"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "最大"
+          }
+        }
+      }
+    },
+    "agent.effort.medium" : {
+      "comment" : "Reasoning effort level",
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Medium"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "보통"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "中"
+          }
+        }
+      }
+    },
+    "agent.effort.minimal" : {
+      "comment" : "Reasoning effort level",
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Minimal"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "최소"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "最低"
+          }
+        }
+      }
+    },
+    "agent.effort.xhigh" : {
+      "comment" : "Reasoning effort level: extra high",
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "XHigh"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "매우 높음"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "极高"
           }
         }
       }

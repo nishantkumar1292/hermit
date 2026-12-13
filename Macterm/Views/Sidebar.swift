@@ -81,7 +81,9 @@ private extension View {
                 safeAreaInset(edge: .bottom, spacing: 0) {
                     content()
                         .background {
-                            if paintsFallbackBackground { MactermTheme.bg }
+                            if paintsFallbackBackground {
+                                MactermTheme.bg
+                            }
                         }
                 }
             }
@@ -460,6 +462,7 @@ struct SidebarContent: View {
                 // says which rows these are.
                 SidebarTabRow(
                     tab: tab,
+                    projectID: PinnedTabs.projectID,
                     index: index + 1,
                     iconSymbolOverride: "pin",
                     presentation: presentation,
@@ -560,6 +563,7 @@ struct SidebarContent: View {
     private func tabRow(tab: TerminalTab, index tabIndex: Int, project: Project) -> some View {
         SidebarTabRow(
             tab: tab,
+            projectID: project.id,
             index: tabIndex + 1,
             // A scratch row has no project section around it, so its icon
             // says which rows these are, as the pin does for pinned rows.
@@ -603,7 +607,9 @@ struct SidebarContent: View {
             presentation: presentation,
             isInteractive: isInteractive,
             onRename: { appState.renameProject(project.id, to: $0, store: projectStore) },
-            onNewTab: { createTab(in: project) }
+            onNewTab: { createTab(in: project) },
+            onNewAgentTab: { harness in createAgentTab(harness, in: project) },
+            onNewCustomAgentTab: { appState.presentNewAgentTabSheet(forProjectID: project.id, in: windowState) }
         )
         .tag(SidebarItem.project(project.id))
         // ONE drop destination for every payload (see `SidebarDropItem` for
@@ -633,7 +639,9 @@ struct SidebarContent: View {
             // project drags (the union payload can't be inspected here); the
             // hovered header itself doesn't move when it expands, so the
             // drop stays on target.
-            if targeted { windowState.expandedProjects.insert(project.id) }
+            if targeted {
+                windowState.expandedProjects.insert(project.id)
+            }
         }
     }
 
@@ -784,6 +792,15 @@ struct SidebarContent: View {
     @ViewBuilder
     private func projectMenu(_ project: Project) -> some View {
         Button("New Tab") { createTab(in: project) }
+        Menu("New Agent Tab") {
+            Button("New Codex Session") { createAgentTab(.codex, in: project) }
+            Button("New Claude Session") { createAgentTab(.claude, in: project) }
+            Button("New Antigravity Session") { createAgentTab(.antigravity, in: project) }
+            Divider()
+            Button("New Custom ACP Session…") {
+                appState.presentNewAgentTabSheet(forProjectID: project.id, in: windowState)
+            }
+        }
         worktreesMenu(for: project)
         Button("Copy Path") {
             NSPasteboard.general.clearContents()
@@ -841,6 +858,17 @@ struct SidebarContent: View {
     private func createTab(in project: Project) {
         appState.selectProject(project, in: windowState)
         appState.createTab(projectID: project.id, projects: projectStore.projects)
+        windowState.expandedProjects.insert(project.id)
+    }
+
+    /// Launches a dedicated Rich Agent Canvas tab in `project` directly from the sidebar.
+    private func createAgentTab(_ harness: AgentHarnessKind, in project: Project) {
+        appState.createAgentTab(
+            harnessKind: harness,
+            projectID: project.id,
+            projects: projectStore.projects,
+            in: windowState
+        )
         windowState.expandedProjects.insert(project.id)
     }
 
@@ -916,6 +944,15 @@ struct SidebarContent: View {
     @ViewBuilder
     private func tabMenu(project: Project, tab: TerminalTab) -> some View {
         Button("Rename Tab") { requestTabRename(tab.id) }
+        if let pane = tab.focusedPane, !pane.isMirror {
+            Button(
+                pane.viewMode == .agentCanvas
+                    ? String(localized: "Switch to Raw Terminal")
+                    : String(localized: "Switch to Rich Agent View")
+            ) {
+                appState.toggleAgentViewMode(for: pane)
+            }
+        }
         if tab.splitRoot.allPanes().count > 1 {
             // #227: explode a split tab — every pane after the first opens in
             // its own tab, shells intact.
@@ -963,7 +1000,13 @@ struct SidebarContent: View {
 
     @ViewBuilder
     private func bulkMenu(for items: Set<SidebarItem>) -> some View {
-        let projectCount = items.count(where: { if case .project = $0 { true } else { false } })
+        let projectCount = items.count(where: {
+            if case .project = $0 {
+                true
+            } else {
+                false
+            }
+        })
         let tabCount = items.count - projectCount
         if projectCount == 0 {
             Button("Close \(tabCount) Tabs", role: .destructive) { removeSelection(items) }
@@ -1107,6 +1150,8 @@ private struct SidebarProjectHeader: View {
     let isInteractive: Bool
     let onRename: (String) -> Void
     let onNewTab: () -> Void
+    let onNewAgentTab: (AgentHarnessKind) -> Void
+    let onNewCustomAgentTab: () -> Void
     @AppStorage(Preferences.Keys.showProjectNewTabButton)
     private var showProjectNewTabButton: Bool
     @AppStorage(Preferences.Keys.showTabStatusIndicator)
@@ -1198,13 +1243,27 @@ private struct SidebarProjectHeader: View {
     }
 
     private var newTabButton: some View {
-        Button(action: onNewTab) {
+        // Click creates an instant terminal tab; press-and-hold reveals the
+        // agent harness submenu without adding a second control or view branch.
+        Menu {
+            Button("New Terminal Tab") { onNewTab() }
+            Divider()
+            Button("New Codex Session") { onNewAgentTab(.codex) }
+            Button("New Claude Session") { onNewAgentTab(.claude) }
+            Button("New Antigravity Session") { onNewAgentTab(.antigravity) }
+            Divider()
+            Button("New Custom ACP Session…") { onNewCustomAgentTab() }
+        } label: {
             Image(systemName: "plus")
                 .font(.callout.weight(.medium))
                 .frame(width: projectActionSize, height: projectActionSize)
                 .contentShape(Rectangle())
+        } primaryAction: {
+            onNewTab()
         }
-        .buttonStyle(.plain)
+        .menuStyle(.borderlessButton)
+        .menuIndicator(.hidden)
+        .fixedSize()
         .foregroundStyle(.secondary)
         .opacity(isRevealed ? 1 : 0)
         // Opacity alone still hit-tests in SwiftUI, and this button sits ON
@@ -1212,7 +1271,7 @@ private struct SidebarProjectHeader: View {
         // title — a click meant to select or rename the project — to a button
         // nobody can see.
         .allowsHitTesting(isRevealed)
-        .help("New Tab")
+        .help("New Tab (hold for Agent Session)")
         // Left reachable by VoiceOver at all times: a pointer-only
         // affordance is no affordance for a keyboard or VoiceOver user, and
         // hit testing and accessibility are separate gates.
@@ -1337,7 +1396,9 @@ private struct SidebarProjectRow: View {
                 .onExitCommand { cancelRename() }
                 .onAppear { focused = true }
                 .onChange(of: focused) { _, isFocused in
-                    if !isFocused { _ = presentation.cancelRename(renameTarget) }
+                    if !isFocused {
+                        _ = presentation.cancelRename(renameTarget)
+                    }
                 }
         } else {
             HStack(spacing: 4) {
@@ -1374,7 +1435,9 @@ private struct SidebarProjectRow: View {
             }
         }
         .task(id: appState.renamingProjectID) {
-            if appState.renamingProjectID == project.id { beginRename() }
+            if appState.renamingProjectID == project.id {
+                beginRename()
+            }
         }
     }
 
@@ -1390,7 +1453,9 @@ private struct SidebarProjectRow: View {
     private func commit() {
         guard let draft = presentation.completeRename(renameTarget) else { return }
         let text = draft.text.trimmingCharacters(in: .whitespaces)
-        if !text.isEmpty { onRename(text) }
+        if !text.isEmpty {
+            onRename(text)
+        }
         appState.restoreFocusToActivePane()
     }
 
@@ -1402,6 +1467,7 @@ private struct SidebarProjectRow: View {
 
 private struct SidebarTabRow: View {
     let tab: TerminalTab
+    let projectID: UUID
     let index: Int
     /// Fixed icon overriding the user's `tabIconSymbol` preference — the
     /// pinned rows pass "pin" so the icon itself marks the row's kind.
@@ -1417,6 +1483,10 @@ private struct SidebarTabRow: View {
     let onRename: (String) -> Void
     @Environment(AppState.self)
     private var appState
+    @Environment(WindowState.self)
+    private var windowState
+    @Environment(ProjectStore.self)
+    private var projectStore
     @AppStorage(Preferences.Keys.tabIconSymbol)
     private var tabIconSymbol: String
     @AppStorage(Preferences.Keys.showAgentIcons)
@@ -1445,7 +1515,9 @@ private struct SidebarTabRow: View {
                     .onChange(of: focused) { _, isFocused in
                         // An idle field shows a blue placeholder on the selected row.
                         // Restore the title and keep focus where the user clicked.
-                        if !isFocused { _ = presentation.cancelRename(renameTarget) }
+                        if !isFocused {
+                            _ = presentation.cancelRename(renameTarget)
+                        }
                     }
             }
         } else {
@@ -1483,30 +1555,186 @@ private struct SidebarTabRow: View {
     }
 
     var body: some View {
-        Group {
-            if iconSymbol == Preferences.noIcon {
-                Label {
-                    titleContent
-                } icon: {
-                    // `TabGlyph` draws nothing when "None" leaves no agent
-                    // logo to show, which is what this branch needs: an
-                    // invisible Image would still reserve the Label's icon
-                    // column, nudging the title right of every other
-                    // icon-less row.
-                    TabGlyph(tab: tab, index: index, symbolOverride: iconSymbol, tint: tagColor)
+        let agentChildren = tab.sidebarAgentChildren
+        let isAgentTreeExpanded = windowState.expandedAgentTabs.contains(tab.id)
+        VStack(alignment: .leading, spacing: 3) {
+            Group {
+                if iconSymbol == Preferences.noIcon {
+                    Label {
+                        titleContent
+                    } icon: {
+                        // `TabGlyph` draws nothing when "None" leaves no agent
+                        // logo to show, which is what this branch needs: an
+                        // invisible Image would still reserve the Label's icon
+                        // column, nudging the title right of every other
+                        // icon-less row.
+                        TabGlyph(tab: tab, index: index, symbolOverride: iconSymbol, tint: tagColor)
+                    }
+                    .labelStyle(.titleAndIcon)
+                } else {
+                    Label {
+                        titleContent
+                    } icon: {
+                        TabGlyph(tab: tab, index: index, symbolOverride: iconSymbol, tint: tagColor)
+                    }
                 }
-                .labelStyle(.titleAndIcon)
-            } else {
-                Label {
-                    titleContent
-                } icon: {
-                    TabGlyph(tab: tab, index: index, symbolOverride: iconSymbol, tint: tagColor)
+            }
+
+            if !agentChildren.isEmpty {
+                sidebarAgentSummaryBar(children: agentChildren, isExpanded: isAgentTreeExpanded)
+                if isAgentTreeExpanded {
+                    let prioritized = prioritizedSidebarSubagents(agentChildren)
+                    let visible = Array(prioritized.prefix(Self.maxInlineSubagentRows))
+                    let overflowCount = max(0, prioritized.count - visible.count)
+                    VStack(alignment: .leading, spacing: 2) {
+                        ForEach(visible, id: \.subagent.id) { entry in
+                            sidebarSubagentChildButton(paneID: entry.paneID, subagent: entry.subagent)
+                        }
+                        if overflowCount > 0, let firstPaneID = prioritized.first?.paneID {
+                            sidebarSubagentOverflowButton(paneID: firstPaneID, overflowCount: overflowCount)
+                        }
+                    }
+                    .padding(.leading, 18)
+                    .padding(.top, 1)
                 }
             }
         }
         .onChange(of: appState.renamingTabID) { _, id in
-            if id == tab.id { beginRename() }
+            if id == tab.id {
+                beginRename()
+            }
         }
+    }
+
+    private func sidebarAgentSummaryBar(
+        children: [(paneID: UUID, subagent: AgentSubagent)],
+        isExpanded: Bool
+    ) -> some View {
+        let running = tab.runningSubagentCount
+        let label = if tab.hasActiveSwarm {
+            String(localized: "Swarm · \(children.count)")
+        } else if children.count == 1 {
+            String(localized: "1 agent")
+        } else {
+            String(localized: "\(children.count) agents")
+        }
+        return Button {
+            if isExpanded {
+                windowState.expandedAgentTabs.remove(tab.id)
+            } else {
+                windowState.expandedAgentTabs.insert(tab.id)
+            }
+        } label: {
+            HStack(spacing: 4) {
+                Image(systemName: isExpanded ? "chevron.down" : "chevron.right")
+                    .font(.system(size: 8.5, weight: .semibold))
+                    .foregroundStyle(.secondary)
+                if running > 0 {
+                    Circle()
+                        .fill(MactermTheme.accent)
+                        .frame(width: 5, height: 5)
+                }
+                Text(verbatim: label)
+                    .font(.system(size: 10.5, weight: .medium))
+                    .foregroundStyle(.secondary)
+            }
+            .padding(.horizontal, 6)
+            .padding(.vertical, 1.5)
+            .background(MactermTheme.surface, in: Capsule())
+        }
+        .buttonStyle(.plain)
+        .padding(.leading, 18)
+    }
+
+    private func sidebarSubagentChildButton(paneID: UUID, subagent: AgentSubagent) -> some View {
+        Button {
+            appState.selectAndInspectSubagent(
+                SubagentInspectionTarget(
+                    projectID: projectID,
+                    tabID: tab.id,
+                    paneID: paneID,
+                    subagentID: subagent.id
+                ),
+                projects: projectStore.projects,
+                in: windowState
+            )
+        } label: {
+            HStack(spacing: 5) {
+                if subagent.status == .running {
+                    StatusSpinner(isSpinning: true, controlSize: .mini, isOnAccent: false)
+                        .frame(width: 9, height: 9)
+                } else {
+                    Circle()
+                        .fill(AgentDesignTokens.statusColor(for: subagent.status))
+                        .frame(width: 6, height: 6)
+                }
+                Text(verbatim: subagent.name)
+                    .font(.system(size: 11, weight: .medium))
+                    .foregroundStyle(.primary)
+                    .lineLimit(1)
+                    .truncationMode(.tail)
+                if let role = subagent.role, !role.isEmpty {
+                    Text(verbatim: role)
+                        .font(.system(size: 10))
+                        .foregroundStyle(.secondary)
+                        .lineLimit(1)
+                }
+                Spacer(minLength: 0)
+            }
+            .padding(.vertical, 2)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+    }
+
+    private static let maxInlineSubagentRows = 6
+
+    private func prioritizedSidebarSubagents(
+        _ entries: [(paneID: UUID, subagent: AgentSubagent)]
+    ) -> [(paneID: UUID, subagent: AgentSubagent)] {
+        func rank(_ status: AgentSubagentStatus) -> Int {
+            switch status {
+            case .running: 0
+            case .waiting: 1
+            case .failed: 2
+            case .done: 3
+            }
+        }
+        return entries.enumerated()
+            .sorted { lhs, rhs in
+                let leftRank = rank(lhs.element.subagent.status)
+                let rightRank = rank(rhs.element.subagent.status)
+                if leftRank != rightRank {
+                    return leftRank < rightRank
+                }
+                return lhs.offset < rhs.offset
+            }
+            .map(\.element)
+    }
+
+    private func sidebarSubagentOverflowButton(paneID: UUID, overflowCount: Int) -> some View {
+        Button {
+            appState.selectAndInspectSubagent(
+                SubagentInspectionTarget(
+                    projectID: projectID,
+                    tabID: tab.id,
+                    paneID: paneID,
+                    subagentID: nil
+                ),
+                projects: projectStore.projects,
+                in: windowState
+            )
+        } label: {
+            HStack(spacing: 4) {
+                Text("+\(overflowCount) more in Inspector")
+                    .font(.system(size: 10.5, weight: .medium))
+                    .foregroundStyle(.secondary)
+                Spacer(minLength: 0)
+            }
+            .padding(.vertical, 2)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
     }
 
     private func beginRename() {
@@ -1601,7 +1829,9 @@ private struct TabRowTitle: View {
         if tab.customTitle == nil, (2 ... 3).contains(tab.splitRoot.allPanes().count) {
             HStack(spacing: 10) {
                 ForEach(Array(tab.splitRoot.allPanes().enumerated()), id: \.element.id) { i, pane in
-                    if i > 0 { Divider() }
+                    if i > 0 {
+                        Divider()
+                    }
                     FadingText(pane.sidebarSegmentTitle)
                         .frame(maxWidth: .infinity, alignment: .leading)
                 }

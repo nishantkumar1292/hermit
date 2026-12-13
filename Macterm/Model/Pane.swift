@@ -1,7 +1,13 @@
 import CoreGraphics
 import Foundation
 
-/// A pane is the leaf of the split tree — one terminal surface.
+/// Presentation mode of a pane: raw Ghostty terminal or the Rich Agent Canvas.
+enum PaneViewMode: String, Codable, Hashable {
+    case terminal
+    case agentCanvas
+}
+
+/// A pane is the leaf of the split tree — one terminal surface or rich agent canvas.
 @MainActor @Observable
 final class Pane: Identifiable {
     let id = UUID()
@@ -85,6 +91,57 @@ final class Pane: Identifiable {
     let shell: String?
     /// Extra environment variables for the spawned shell. nil/empty → none.
     let env: [String: String]?
+    /// Whether this pane displays the raw Ghostty terminal or the Rich Agent Canvas.
+    var viewMode: PaneViewMode = .terminal
+    /// Persisted configuration for resuming a dedicated or companion agent session.
+    var agentConfig: AgentSessionConfiguration?
+    /// Live controller driving this pane's rich agent session (native or companion).
+    var agentController: AgentSessionController?
+    /// Retained PTY bridge for Companion Mode (`AgentSessionController` holds a weak reference).
+    @ObservationIgnored
+    var agentPTYBridge: (any PTYBridgeTransport)?
+    /// Whether the trailing Agent Inspector glass drawer is open for this pane.
+    var isAgentInspectorVisible = false
+    /// Whether the live inline PTY drawer is open above the composer.
+    var isInlinePTYDrawerVisible = false
+    /// Callback installed by `AgentComposerView` so `FocusRestoration` hands
+    /// first responder to the composer instead of a hidden Ghostty surface.
+    @ObservationIgnored
+    var focusAgentComposerAction: (() -> Void)?
+    /// The pane-owned rich canvas coordinator hosting the `WKWebView`.
+    /// Torn down only in `destroySurface()`, matching `_nsView` lifetime.
+    @ObservationIgnored
+    private var _agentCanvasCoordinator: AgentCanvasCoordinator?
+
+    func ensureAgentCanvasCoordinator() -> AgentCanvasCoordinator {
+        if let existing = _agentCanvasCoordinator {
+            return existing
+        }
+        let coordinator = AgentCanvasCoordinator(
+            workingDirectory: liveLocalWorkingDirectory() ?? projectPath
+        )
+        _agentCanvasCoordinator = coordinator
+        return coordinator
+    }
+
+    var agentCanvasCoordinator: AgentCanvasCoordinator? { _agentCanvasCoordinator }
+
+    /// The agent icon for this pane: live foreground process icon, falling back
+    /// to the dedicated agent session's harness kind when no Ghostty shell runs.
+    var effectiveAgentIcon: AgentIcon? {
+        agentIcon ?? agentController?.state.harnessKind.agentIcon ?? agentConfig?.harnessKind.agentIcon
+    }
+
+    /// Live subagents (and mirrored Swarm workers) attached to this pane's session.
+    var agentSubagents: [AgentSubagent] {
+        agentController?.state.subagents ?? []
+    }
+
+    /// Active Swarm state attached to this pane's session, if any.
+    var activeSwarm: AgentSwarmState? {
+        agentController?.state.swarm
+    }
+
     /// The latest observation of this pane's foreground — name, shell-ness,
     /// provenance, and when it was made (`ForegroundSample`). The single
     /// foreground truth for BOTH worlds: local samples come from the process
@@ -145,7 +202,9 @@ final class Pane: Identifiable {
     /// (`awaitingInput`).
     private(set) var agentIcon: AgentIcon? {
         didSet {
-            if agentIcon != .claude { clearAwaitingInput() }
+            if agentIcon != .claude {
+                clearAwaitingInput()
+            }
         }
     }
 
@@ -184,7 +243,9 @@ final class Pane: Identifiable {
     func clearAwaitingInput() {
         // Only on a change: an @Observable write invalidates its readers even
         // when the value stays, and this runs on every key.
-        if awaitingInput { awaitingInput = false }
+        if awaitingInput {
+            awaitingInput = false
+        }
     }
 
     /// The foreground pid `agentIcon` was computed for.
@@ -261,11 +322,15 @@ final class Pane: Identifiable {
             // A failure describes the `.done` it was recorded on, so it goes
             // the moment the pane leaves `.done` — acknowledged, or a new run
             // started — exactly when the green dot would.
-            if oldValue == .done, completionFailed { completionFailed = false }
+            if oldValue == .done, completionFailed {
+                completionFailed = false
+            }
             // A new run means that Claude got its answer: Claude Code sends
             // OSC 9;4 progress again the moment the user answers. The one
             // place a run starts, so every path that starts one clears it.
-            if executionState == .running { clearAwaitingInput() }
+            if executionState == .running {
+                clearAwaitingInput()
+            }
             // A remote pane's OSC title expires when its command ends — the
             // execution edge is the pid-change analogue local panes get from
             // the poll (see `receiveRemoteReportedTitle`). An agent that
@@ -440,7 +505,9 @@ final class Pane: Identifiable {
             if nameChanged || foregroundPID != agentIconPID {
                 agentIconPID = foregroundPID
                 let icon = foregroundPID == nil ? nil : AgentIcon.match(comm: name, argv: argv)
-                if icon != agentIcon { agentIcon = icon }
+                if icon != agentIcon {
+                    agentIcon = icon
+                }
             }
         }
         if programTitle != nil, programTitlePID != foregroundPID {
@@ -478,7 +545,9 @@ final class Pane: Identifiable {
         // On a remote pane, OSC 133;D is the host's shell saying it owns the
         // prompt again, so the program's title goes now. Agents don't emit
         // OSC 133; the shell around them does.
-        if isRemote { programTitle = nil }
+        if isRemote {
+            programTitle = nil
+        }
     }
 
     /// A progress report ended the pane's run: REMOVE or PAUSE, or ERROR when
@@ -495,7 +564,9 @@ final class Pane: Identifiable {
     /// acknowledge the pane) on the spot — it has to see how the run ended.
     func markProgressFinished(failed: Bool = false) {
         let next = executionTracker.markProgressFinished(currentState: executionState)
-        if failed, next == .done { completionFailed = true }
+        if failed, next == .done {
+            completionFailed = true
+        }
         executionState = next
         cancelActivityQuietPollIfNeeded()
     }
@@ -714,7 +785,9 @@ final class Pane: Identifiable {
         if executionState != .running {
             guard !isShellAtPrompt, remoteProgramHoldsForeground else { return }
         }
-        if trimmed != programTitle { programTitle = trimmed }
+        if trimmed != programTitle {
+            programTitle = trimmed
+        }
         programTitlePID = nil
     }
 
@@ -792,7 +865,9 @@ final class Pane: Identifiable {
         guard foreground != lastAppliedRemoteForeground else { return }
         lastAppliedRemoteForeground = foreground
         let icon = isIdleShell ? nil : AgentIcon.match(comm: name, commandLine: foreground.command)
-        if icon != agentIcon { agentIcon = icon }
+        if icon != agentIcon {
+            agentIcon = icon
+        }
     }
 
     /// The latest report's shell verdict on the foreground (see
@@ -853,7 +928,9 @@ final class Pane: Identifiable {
         // the version. (Its real status titles aren't version-shaped, so they
         // still adopt normally.)
         guard !ProcessInspector.looksLikeVersionString(trimmed) else { return }
-        if trimmed != programTitle { programTitle = trimmed }
+        if trimmed != programTitle {
+            programTitle = trimmed
+        }
         programTitlePID = programPID
     }
 
@@ -877,7 +954,9 @@ final class Pane: Identifiable {
     private var hasBuiltSurface = false
 
     func ensureNSView() -> GhosttyTerminalNSView {
-        if let existing = _nsView { return existing }
+        if let existing = _nsView {
+            return existing
+        }
         // Every pane's shell learns its own restart-stable address so
         // `macterm` invoked inside it can self-target (`MACTERM_SESSION`).
         // Injected at spawn, which means a zmx-reattached shell keeps the
@@ -888,7 +967,9 @@ final class Pane: Identifiable {
         var mergedEnv = env ?? [:]
         mergedEnv[ControlProtocol.sessionEnvVar] = sessionName
         // A palette action's command is first-spawn input like `command`.
-        if hasBuiltSurface { mergedEnv[CustomPaletteScript.commandVariable] = nil }
+        if hasBuiltSurface {
+            mergedEnv[CustomPaletteScript.commandVariable] = nil
+        }
         let view = GhosttyTerminalNSView(
             paneID: id,
             workingDirectory: projectPath,
@@ -934,7 +1015,10 @@ final class Pane: Identifiable {
     /// in exactly one tested place. This wrapper just feeds it the live
     /// surface signal.
     var needsConfirmClose: Bool {
-        ForegroundPolicy.needsConfirmClose(
+        if agentController?.state.runState.isRunning == true {
+            return true
+        }
+        return ForegroundPolicy.needsConfirmClose(
             sample: foregroundSample,
             executionState: executionState,
             isRemote: isRemote,
@@ -962,7 +1046,9 @@ final class Pane: Identifiable {
     private var _scrollView: SurfaceScrollView?
 
     func ensureScrollView() -> SurfaceScrollView {
-        if let existing = _scrollView { return existing }
+        if let existing = _scrollView {
+            return existing
+        }
         let scroll = SurfaceScrollView(surfaceView: ensureNSView())
         _scrollView = scroll
         return scroll
@@ -1006,6 +1092,14 @@ final class Pane: Identifiable {
         // for the same reason as the bell.
         clearAwaitingInput()
         cancelHeldTitle()
+        focusAgentComposerAction = nil
+        agentPTYBridge = nil
+        _agentCanvasCoordinator?.teardown()
+        _agentCanvasCoordinator = nil
+        if let controller = agentController {
+            agentController = nil
+            Task { await controller.stop() }
+        }
         guard let view = _nsView else { return }
         // Null callbacks before destroy so any in-flight ghostty events
         // triggered by destroySurface() itself can't re-enter.
@@ -1092,15 +1186,28 @@ final class Pane: Identifiable {
         // name comes from the host's report; before one lands (or when the
         // host has no server) the host name is the honest fallback — the
         // local login shell never runs in a remote pane.
-        if let proc = foregroundProcessName, !proc.isEmpty { return proc }
-        if let remoteHost { return remoteHost }
+        if let proc = foregroundProcessName, !proc.isEmpty {
+            return proc
+        }
+        if let remoteHost {
+            return remoteHost
+        }
         return Self.defaultShellName
     }
 
     /// What the tab/sidebar shows for this pane: a program-reported OSC title
-    /// when one is live (see `programTitle`), else the process name.
+    /// when one is live (see `programTitle`), an active rich agent title when
+    /// running in canvas mode, else the process name.
     var displayTitle: String {
-        if let title = programTitle, !title.isEmpty { return title }
+        if let title = programTitle, !title.isEmpty {
+            return title
+        }
+        if let agentTitle = agentController?.state.title, !agentTitle.isEmpty {
+            return agentTitle
+        }
+        if viewMode == .agentCanvas, let configTitle = agentConfig?.harnessKind.displayName {
+            return configTitle
+        }
         return processTitle
     }
 
@@ -1134,9 +1241,13 @@ final class Pane: Identifiable {
         env: [String: String]? = nil,
         activityQuietPollDelay: TimeInterval = TerminalActivityTiming.quietPollDelay,
         titleReportInterval: TimeInterval = PollCadence.fastInterval,
-        isMirror: Bool = false
+        isMirror: Bool = false,
+        viewMode: PaneViewMode = .terminal,
+        agentConfig: AgentSessionConfiguration? = nil
     ) {
         self.isMirror = isMirror
+        self.viewMode = viewMode
+        self.agentConfig = agentConfig
         titleReportThrottle = TitleReportThrottle(interval: titleReportInterval)
         self.projectPath = projectPath
         self.projectID = projectID

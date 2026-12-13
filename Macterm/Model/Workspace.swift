@@ -35,8 +35,12 @@ final class TerminalTab: Identifiable {
     /// Record a focus change, pushing the previous pane onto history.
     func focusPane(_ paneID: UUID) {
         guard paneID != focusedPaneID else { return }
-        if zoomedPaneID != nil, zoomedPaneID != paneID { zoomedPaneID = nil }
-        if let current = focusedPaneID { paneFocusHistory.push(current) }
+        if zoomedPaneID != nil, zoomedPaneID != paneID {
+            zoomedPaneID = nil
+        }
+        if let current = focusedPaneID {
+            paneFocusHistory.push(current)
+        }
         paneFocusHistory.remove(paneID)
         focusedPaneID = paneID
     }
@@ -47,7 +51,9 @@ final class TerminalTab: Identifiable {
     func nextFocusAfterClose() -> UUID? {
         let valid = Set(splitRoot.allPanes().map(\.id))
         paneFocusHistory.prune(keeping: valid)
-        if let recent = paneFocusHistory.popValid(in: valid) { return recent }
+        if let recent = paneFocusHistory.popValid(in: valid) {
+            return recent
+        }
         return splitRoot.allPanes().first?.id
     }
 
@@ -55,7 +61,9 @@ final class TerminalTab: Identifiable {
     /// and `tab select` matches it, so it is CLI output too.
     var autoTitle: String {
         let panes = splitRoot.allPanes()
-        if panes.isEmpty { return "Terminal" }
+        if panes.isEmpty {
+            return "Terminal"
+        }
         return panes.map(\.sidebarSegmentTitle).joined(separator: " | ")
     }
 
@@ -77,19 +85,45 @@ final class TerminalTab: Identifiable {
 
     /// The AI-agent logo for this tab's sidebar row: the focused pane's
     /// running agent, else the first pane running one. nil when no pane has
-    /// an agent in the foreground (the user's chosen tab icon shows instead).
+    /// an agent in the foreground or rich agent session (the user's chosen
+    /// tab icon shows instead).
     var agentIcon: AgentIcon? {
-        if let icon = focusedPane?.agentIcon { return icon }
+        if let icon = focusedPane?.effectiveAgentIcon {
+            return icon
+        }
         for pane in splitRoot.allPanes() {
-            if let icon = pane.agentIcon { return icon }
+            if let icon = pane.effectiveAgentIcon {
+                return icon
+            }
         }
         return nil
     }
 
+    /// Subagents and Swarm workers across all panes in this tab, for the sidebar.
+    var sidebarAgentChildren: [(paneID: UUID, subagent: AgentSubagent)] {
+        splitRoot.allPanes().flatMap { pane in
+            pane.agentSubagents.map { (paneID: pane.id, subagent: $0) }
+        }
+    }
+
+    /// Number of currently executing subagents or Swarm workers in this tab.
+    var runningSubagentCount: Int {
+        sidebarAgentChildren.count { $0.subagent.status == .running }
+    }
+
+    /// True when any pane in this tab has an active Swarm session.
+    var hasActiveSwarm: Bool {
+        splitRoot.allPanes().contains { $0.activeSwarm != nil }
+    }
+
     var executionState: TerminalExecutionState {
         let panes = splitRoot.allPanes()
-        if panes.contains(where: { $0.executionState == .running }) { return .running }
-        if panes.contains(where: { $0.executionState == .done }) { return .done }
+        if panes.contains(where: { $0.executionState == .running }) {
+            return .running
+        }
+        if panes.contains(where: { $0.executionState == .done }) {
+            return .done
+        }
         return .idle
     }
 
@@ -149,10 +183,20 @@ final class TerminalTab: Identifiable {
         projectID: UUID,
         sessionSlug: String? = nil,
         command: String? = nil,
-        env: [String: String]? = nil
+        env: [String: String]? = nil,
+        viewMode: PaneViewMode = .terminal,
+        agentConfig: AgentSessionConfiguration? = nil
     ) {
         id = UUID()
-        let pane = Pane(projectPath: projectPath, projectID: projectID, sessionSlug: sessionSlug, command: command, env: env)
+        let pane = Pane(
+            projectPath: projectPath,
+            projectID: projectID,
+            sessionSlug: sessionSlug,
+            command: command,
+            env: env,
+            viewMode: viewMode,
+            agentConfig: agentConfig
+        )
         splitRoot = .pane(pane)
         focusedPaneID = pane.id
     }
@@ -234,9 +278,13 @@ final class TerminalTab: Identifiable {
         if focus {
             // A foreground split reveals and focuses the new pane.
             zoomedPaneID = nil
-            if let newID { focusPane(newID) }
+            if let newID {
+                focusPane(newID)
+            }
         }
-        if Preferences.shared.autoTilingEnabled { splitRoot.rebalanced() }
+        if Preferences.shared.autoTilingEnabled {
+            splitRoot.rebalanced()
+        }
         return newID
     }
 
@@ -262,7 +310,9 @@ final class TerminalTab: Identifiable {
         splitRoot = newRoot
         // Inserting reveals a new pane — exit zoom so it's visible.
         zoomedPaneID = nil
-        if Preferences.shared.autoTilingEnabled { splitRoot.rebalanced() }
+        if Preferences.shared.autoTilingEnabled {
+            splitRoot.rebalanced()
+        }
         return mirrored.id
     }
 
@@ -426,7 +476,9 @@ final class TerminalTab: Identifiable {
             let second: SplitNode = zone.splitPosition == .first ? splitRoot : node
             splitRoot = .split(SplitBranch(direction: zone.splitDirection, first: first, second: second))
             zoomedPaneID = nil
-            if let paneID = node.allPanes().first?.id { focusPane(paneID) }
+            if let paneID = node.allPanes().first?.id {
+                focusPane(paneID)
+            }
             splitRoot.rebalanced()
             return true
         }
@@ -444,8 +496,12 @@ final class TerminalTab: Identifiable {
         guard inserted else { return false }
         splitRoot = newRoot
         zoomedPaneID = nil
-        if let paneID = node.allPanes().first?.id { focusPane(paneID) }
-        if Preferences.shared.autoTilingEnabled { splitRoot.rebalanced() }
+        if let paneID = node.allPanes().first?.id {
+            focusPane(paneID)
+        }
+        if Preferences.shared.autoTilingEnabled {
+            splitRoot.rebalanced()
+        }
         return true
     }
 
@@ -472,12 +528,16 @@ final class TerminalTab: Identifiable {
         guard let newRoot = splitRoot.removing(paneID: paneID) else { return .notFound }
         pane.destroySurface()
         splitRoot = newRoot
-        if zoomedPaneID == paneID { zoomedPaneID = nil }
+        if zoomedPaneID == paneID {
+            zoomedPaneID = nil
+        }
         paneFocusHistory.remove(paneID)
         if focusedPaneID == paneID {
             focusedPaneID = nextFocusAfterClose()
         }
-        if Preferences.shared.autoTilingEnabled { splitRoot.rebalanced() }
+        if Preferences.shared.autoTilingEnabled {
+            splitRoot.rebalanced()
+        }
         return .removed
     }
 }
@@ -551,14 +611,18 @@ final class Workspace: Identifiable {
         remoteZmxPath: String? = nil,
         command: String? = nil,
         env: [String: String]? = nil,
-        focus: Bool = true
+        focus: Bool = true,
+        viewMode: PaneViewMode = .terminal,
+        agentConfig: AgentSessionConfiguration? = nil
     ) -> TerminalTab {
         let tab = TerminalTab(
             projectPath: projectPath,
             projectID: projectID,
             sessionSlug: sessionSlug,
             command: command,
-            env: env
+            env: env,
+            viewMode: viewMode,
+            agentConfig: agentConfig
         )
         // Selection hooks may create window mirrors synchronously. Give them
         // the host configuration too, before publishing the new tab.
@@ -567,7 +631,9 @@ final class Workspace: Identifiable {
         }
         tabs.append(tab)
         if focus {
-            if let current = activeTabID { tabHistory.push(current) }
+            if let current = activeTabID {
+                tabHistory.push(current)
+            }
             activeTabID = tab.id
         } else if activeTabID == nil {
             // No prior selection to preserve or record (normally the last
@@ -588,7 +654,9 @@ final class Workspace: Identifiable {
         } else {
             tabs.append(tab)
         }
-        if let current = activeTabID { tabHistory.push(current) }
+        if let current = activeTabID {
+            tabHistory.push(current)
+        }
         activeTabID = tab.id
     }
 
@@ -608,7 +676,9 @@ final class Workspace: Identifiable {
     @discardableResult
     func selectTab(_ tabID: UUID) -> Bool {
         guard let tab = tabs.first(where: { $0.id == tabID }) else { return false }
-        if let current = activeTabID, current != tabID { tabHistory.push(current) }
+        if let current = activeTabID, current != tabID {
+            tabHistory.push(current)
+        }
         activeTabID = tabID
         // Selecting a tab is looking at it: its bell is seen (transient, so
         // it never feeds the save decision the return value drives).

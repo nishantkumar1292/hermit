@@ -30,6 +30,22 @@ enum ProcessInspector {
         foregroundPID(forPane: pane)
     }
 
+    /// Start timestamp of the pane's local foreground process, or nil for remote/unreadable panes.
+    @MainActor
+    static func foregroundProcessStartDate(forPane pane: Pane) -> Date? {
+        guard let pid = foregroundPID(forPane: pane) else { return nil }
+        return processStartDate(pid: pid)
+    }
+
+    /// Reads a process's launch timestamp from the BSD process table.
+    static func processStartDate(pid: pid_t) -> Date? {
+        var info = proc_bsdinfo()
+        let size = MemoryLayout<proc_bsdinfo>.stride
+        let written = proc_pidinfo(pid, PROC_PIDTBSDINFO, 0, &info, Int32(size))
+        guard written == size, info.pbi_start_tvsec > 0 else { return nil }
+        return Date(timeIntervalSince1970: Double(info.pbi_start_tvsec) + Double(info.pbi_start_tvusec) / 1_000_000)
+    }
+
     @MainActor
     private static func foregroundPID(forPane pane: Pane) -> pid_t? {
         // Remote panes (#104): the only local process is the ssh client — no

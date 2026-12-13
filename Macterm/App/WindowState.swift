@@ -163,6 +163,12 @@ final class WindowState: Identifiable {
     }
 
     var isNewRemoteProjectSheetPresented = false
+    /// Presents the Rich Agent Tab launcher sheet (`⌘⇧N`) in this window.
+    var isNewAgentTabSheetPresented = false
+    /// Optional target project pre-selected when opening the Agent Tab sheet from a sidebar project.
+    var newAgentTabProjectID: UUID?
+    /// Tabs whose indented subagent / Swarm child rows are expanded in this window's sidebar.
+    var expandedAgentTabs: Set<UUID> = []
     /// The password editor sheet up in this window — the palette's Password
     /// Manager adding an entry.
     var passwordEditor: PasswordEditorRequest?

@@ -23,6 +23,8 @@ extension AppCommand {
         case .newTab:
             guard let projectID else { return nil }
             return { ctx.appState.createTab(projectID: projectID, projects: ctx.projectStore.projects) }
+        case .newAgentTab:
+            return { ctx.appState.presentNewAgentTabSheet(forProjectID: projectID) }
         case .newScratchTab:
             // A tab that belongs to no project (#665). It applies with no
             // project selected too: that is the one New Tab cannot serve.
@@ -203,6 +205,7 @@ extension AppCommand {
             // The mode lives on the pane's view: it reads the keys there and
             // drives the surface's selection. No surface, no mode.
             guard let projectID, let pane = ctx.appState.focusedPane(for: projectID),
+                  pane.viewMode == .terminal || pane.isInlinePTYDrawerVisible,
                   let view = pane.nsView
             else { return nil }
             return { view.copyMode.toggle() }
@@ -210,6 +213,7 @@ extension AppCommand {
             // The state lives in libghostty, which enforces it: the command
             // is the same `toggle_readonly` that a ghostty keybind sends.
             guard let projectID, let pane = ctx.appState.focusedPane(for: projectID),
+                  pane.viewMode == .terminal || pane.isInlinePTYDrawerVisible,
                   let view = pane.nsView, view.surface != nil
             else { return nil }
             return { view.sendBindingAction("toggle_readonly") }
@@ -218,6 +222,7 @@ extension AppCommand {
             // focused pane. Only where Apple's on-device model can run.
             guard OnDeviceModel.availability == .available,
                   let projectID, let pane = ctx.appState.focusedPane(for: projectID),
+                  pane.viewMode == .terminal || pane.isInlinePTYDrawerVisible,
                   let view = pane.nsView, view.surface != nil
             else { return nil }
             return { view.explainOutput() }
@@ -337,6 +342,19 @@ extension AppCommand {
             // hides the palette row.
             guard PasswordPromptMonitor.shared.canAutofillFocused else { return nil }
             return { PasswordPromptMonitor.shared.autofillFocused() }
+        case .toggleAgentView:
+            guard let projectID, let pane = ctx.appState.focusedPane(for: projectID), !pane.isMirror else { return nil }
+            return { ctx.appState.toggleAgentViewMode(for: pane) }
+        case .toggleAgentInspector:
+            guard let projectID, let pane = ctx.appState.focusedPane(for: projectID), !pane.isMirror else { return nil }
+            return { ctx.appState.toggleAgentInspector(for: pane) }
+        case .toggleAgentPTYDrawer:
+            guard let projectID,
+                  let pane = ctx.appState.focusedPane(for: projectID),
+                  !pane.isMirror,
+                  pane.viewMode == .agentCanvas
+            else { return nil }
+            return { ctx.appState.toggleInlinePTYDrawer(for: pane) }
         case .passwordManager:
             // The master switch covers on-demand filling too.
             guard Preferences.shared.passwordManagerEnabled else { return nil }
@@ -368,7 +386,9 @@ extension AppCommand {
         if self == .passwordManager {
             return Preferences.shared.passwordManagerEnabled ? nil : String(localized: "Turned off in Settings → Password Manager")
         }
-        if self == .files || self == .explainOutput { return unavailableNotice(in: ctx) }
+        if self == .files || self == .explainOutput {
+            return unavailableNotice(in: ctx)
+        }
         guard self == .applyLayout,
               let projectID = ctx.appState.activeProjectID,
               let current = ctx.projectStore.projects.first(where: { $0.id == projectID })

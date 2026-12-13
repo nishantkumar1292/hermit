@@ -16,6 +16,7 @@ enum AppCommand: String, CaseIterable, Identifiable {
     case openProject
     // Tabs
     case newTab
+    case newAgentTab
     case newScratchTab
     case closePane
     case closeTab
@@ -56,6 +57,9 @@ enum AppCommand: String, CaseIterable, Identifiable {
     case readOnlyMode
     case explainOutput
     case autofillPassword
+    case toggleAgentView
+    case toggleAgentInspector
+    case toggleAgentPTYDrawer
     // Projects
     case newRemoteProject
     case renameProject
@@ -106,6 +110,7 @@ enum AppCommand: String, CaseIterable, Identifiable {
     private var titleResource: LocalizedStringResource {
         switch self {
         case .newTab: "New Tab"
+        case .newAgentTab: "New Agent Tab"
         case .newScratchTab: "New Scratch Tab"
         case .closePane: "Close Pane"
         case .closeTab: "Close Tab"
@@ -145,6 +150,9 @@ enum AppCommand: String, CaseIterable, Identifiable {
         case .readOnlyMode: "Read-Only Mode"
         case .explainOutput: "Explain Output"
         case .autofillPassword: "Autofill Password"
+        case .toggleAgentView: "Toggle Rich Agent View"
+        case .toggleAgentInspector: "Toggle Agent Inspector"
+        case .toggleAgentPTYDrawer: "Peek Raw Terminal"
         case .passwordManager: "Password Manager"
         case .openProject: "Open Project"
         case .newRemoteProject: "New Remote Project"
@@ -180,6 +188,7 @@ enum AppCommand: String, CaseIterable, Identifiable {
              .files,
              .openProject: .palettes
         case .newTab,
+             .newAgentTab,
              .newScratchTab,
              .closePane,
              .closeTab,
@@ -218,7 +227,10 @@ enum AppCommand: String, CaseIterable, Identifiable {
              .copyMode,
              .readOnlyMode,
              .explainOutput,
-             .autofillPassword: .panes
+             .autofillPassword,
+             .toggleAgentView,
+             .toggleAgentInspector,
+             .toggleAgentPTYDrawer: .panes
         case .newRemoteProject,
              .renameProject,
              .removeProject,
@@ -248,6 +260,7 @@ enum AppCommand: String, CaseIterable, Identifiable {
     var hotkeyAction: HotkeyAction? {
         switch self {
         case .newTab: .newTab
+        case .newAgentTab: .newAgentTab
         case .newScratchTab: .newScratchTab
         case .closePane: .closePane
         case .closeTab: .closeTab
@@ -302,6 +315,9 @@ enum AppCommand: String, CaseIterable, Identifiable {
         case .readOnlyMode: .readOnlyMode
         case .explainOutput: .explainOutput
         case .autofillPassword: .autofillPassword
+        case .toggleAgentView: .toggleAgentView
+        case .toggleAgentInspector: .toggleAgentInspector
+        case .toggleAgentPTYDrawer: .toggleAgentPTYDrawer
         case .passwordManager: .passwordManager
         case .files: .files
         case .capturePaletteScreenshot: .capturePaletteScreenshot
@@ -365,7 +381,9 @@ extension HotkeyAction {
     /// construction error (a new action added without its command) — trap in
     /// debug rather than silently mis-titling it as "New Tab".
     var appCommand: AppCommand {
-        if let command = Self.commandByAction[self] { return command }
+        if let command = Self.commandByAction[self] {
+            return command
+        }
         assertionFailure("HotkeyAction \(rawValue) has no owning AppCommand")
         return .newTab
     }

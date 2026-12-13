@@ -70,6 +70,10 @@ enum HotkeyAction: String, CaseIterable, Identifiable {
     case passwordManager = "password_manager"
     case files
     case capturePaletteScreenshot = "capture_palette_screenshot"
+    case newAgentTab = "new_agent_tab"
+    case toggleAgentView = "toggle_agent_view"
+    case toggleAgentInspector = "toggle_agent_inspector"
+    case toggleAgentPTYDrawer = "toggle_agent_pty_drawer"
 
     var id: String { rawValue }
 
@@ -91,7 +95,9 @@ enum HotkeyAction: String, CaseIterable, Identifiable {
     func searchFields(shortcut: String) -> [String] {
         let shown = HotkeyRegistry.displayString(for: shortcut)
         var fields = [title, appCommand.category.title, shown] + appCommand.searchAliases
-        if !HotkeyRegistry.displaySymbols(for: shortcut).isEmpty { fields.append(shortcut) }
+        if !HotkeyRegistry.displaySymbols(for: shortcut).isEmpty {
+            fields.append(shortcut)
+        }
         return fields
     }
 
@@ -222,6 +228,11 @@ enum HotkeyAction: String, CaseIterable, Identifiable {
         // needs it, and it acts on the palette as it stands, so it's bound
         // to be pressed with the palette up.
         case .capturePaletteScreenshot: "none"
+        // Rich Agent Canvas bindings: no existing Macterm or Ghostty default uses these chords.
+        case .newAgentTab: "cmd+shift+n"
+        case .toggleAgentView: "cmd+shift+m"
+        case .toggleAgentInspector: "cmd+shift+i"
+        case .toggleAgentPTYDrawer: "cmd+shift+p"
         }
     }
 }
@@ -249,10 +260,18 @@ struct HotkeyShortcut: Identifiable, Equatable {
     /// API predates Cocoa and uses its own constants.
     var carbonModifiers: UInt32 {
         var mods: UInt32 = 0
-        if modifiers.contains(.command) { mods |= UInt32(cmdKey) }
-        if modifiers.contains(.option) { mods |= UInt32(optionKey) }
-        if modifiers.contains(.control) { mods |= UInt32(controlKey) }
-        if modifiers.contains(.shift) { mods |= UInt32(shiftKey) }
+        if modifiers.contains(.command) {
+            mods |= UInt32(cmdKey)
+        }
+        if modifiers.contains(.option) {
+            mods |= UInt32(optionKey)
+        }
+        if modifiers.contains(.control) {
+            mods |= UInt32(controlKey)
+        }
+        if modifiers.contains(.shift) {
+            mods |= UInt32(shiftKey)
+        }
         return mods
     }
 }
@@ -289,11 +308,15 @@ enum HotkeyRegistry {
         var result: [UInt16: String] = [:]
         // Letters → lowercase
         for letter in "abcdefghijklmnopqrstuvwxyz" {
-            if let code = keyCodes[String(letter)] { result[code] = String(letter) }
+            if let code = keyCodes[String(letter)] {
+                result[code] = String(letter)
+            }
         }
         // Digits → digit
         for digit in "0123456789" {
-            if let code = keyCodes[String(digit)] { result[code] = String(digit) }
+            if let code = keyCodes[String(digit)] {
+                result[code] = String(digit)
+            }
         }
         // Symbols and special keys — pick the unshifted/base form per keyCode.
         let baseEntries: [String: UInt16] = [
@@ -345,10 +368,14 @@ enum HotkeyRegistry {
     /// layout is installed rather than whatever that hardware key sits under.
     static func printableText(forKeyCode keyCode: UInt16, shift: Bool) -> String? {
         guard let token = baseToken(forKeyCode: keyCode) else { return nil }
-        if token == "space" { return " " }
+        if token == "space" {
+            return " "
+        }
         guard token.count == 1 else { return nil }
         guard shift else { return token }
-        if let shifted = shiftedSymbols[token] { return shifted }
+        if let shifted = shiftedSymbols[token] {
+            return shifted
+        }
         let upper = token.uppercased()
         return upper == token ? token : upper
     }
@@ -404,7 +431,9 @@ enum HotkeyRegistry {
         guard let chars else { return Self.keyCodeToBaseToken[keyCode] }
 
         // Special named keys
-        if let token = specialCharsToToken[chars] { return token }
+        if let token = specialCharsToToken[chars] {
+            return token
+        }
 
         // Single printable ASCII
         if let ascii = printableASCII(chars) {
@@ -412,14 +441,18 @@ enum HotkeyRegistry {
             // If the char itself is a known key token, use it directly.
             // This is the correct path for letters (layout-independent),
             // digits, and unshifted symbols.
-            if keyCodes[lower] != nil { return lower }
+            if keyCodes[lower] != nil {
+                return lower
+            }
             // Printable but not a known token (e.g. "<" from shift+, "?")
             // → fall back to the keyCode → base-token mapping.
             return Self.keyCodeToBaseToken[keyCode]
         }
 
         // Not ASCII: under ⌘, the layout's Command map names the key.
-        if let command = commandCharacter?.lowercased(), keyCodes[command] != nil { return command }
+        if let command = commandCharacter?.lowercased(), keyCodes[command] != nil {
+            return command
+        }
 
         // Empty or multi-char, or no Command map to ask → try the key by position
         return Self.keyCodeToBaseToken[keyCode]
@@ -503,13 +536,23 @@ enum HotkeyRegistry {
 
     static func shortcutString(from event: NSEvent) -> String? {
         let flags = event.modifierFlags.intersection(comparableModifierMask)
-        if modifierOnlyCodes.contains(event.keyCode) { return nil }
+        if modifierOnlyCodes.contains(event.keyCode) {
+            return nil
+        }
 
         var parts: [String] = []
-        if flags.contains(.command) { parts.append("cmd") }
-        if flags.contains(.control) { parts.append("ctrl") }
-        if flags.contains(.shift) { parts.append("shift") }
-        if flags.contains(.option) { parts.append("opt") }
+        if flags.contains(.command) {
+            parts.append("cmd")
+        }
+        if flags.contains(.control) {
+            parts.append("ctrl")
+        }
+        if flags.contains(.shift) {
+            parts.append("shift")
+        }
+        if flags.contains(.option) {
+            parts.append("opt")
+        }
         guard !parts.isEmpty else { return nil }
 
         guard let keyToken = eventToken(event) else { return nil }
@@ -591,7 +634,9 @@ enum HotkeyRegistry {
 
     static func selectedShortcut(for action: HotkeyAction) -> HotkeyShortcut? {
         shortcutCache.withLock { cache in
-            if let cached = cache[action] { return cached }
+            if let cached = cache[action] {
+                return cached
+            }
             let parsed = parseShortcut(selectedShortcutString(for: action))
             cache[action] = parsed
             return parsed
@@ -638,7 +683,9 @@ enum HotkeyRegistry {
 
     static func passthroughActions() -> [HotkeyAction] {
         passthroughCache.withLock { cache in
-            if let cache { return cache }
+            if let cache {
+                return cache
+            }
             let flagged = HotkeyAction.allCases.filter {
                 Preferences.defaults.bool(forKey: $0.passthroughDefaultsKey)
             }
@@ -669,7 +716,9 @@ enum HotkeyRegistry {
 
     static func globalActions() -> [HotkeyAction] {
         globalCache.withLock { cache in
-            if let cache { return cache }
+            if let cache {
+                return cache
+            }
             let flagged = HotkeyAction.allCases.filter(isGlobal)
             cache = flagged
             return flagged

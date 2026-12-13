@@ -59,6 +59,7 @@ targets:
         excludes:
           - "Info.plist"
           - "Macterm.entitlements"
+          - "Resources/AgentCanvas"
           - "Resources/ghostty"
           - "Resources/terminfo"
           - "Resources/zmx"
@@ -81,6 +82,11 @@ targets:
       # MUST land at Contents/Resources/terminfo — a SIBLING of ghostty/ — so
       # libghostty's dirname(GHOSTTY_RESOURCES_DIR)/terminfo derivation hits it.
       - path: Macterm/Resources/terminfo
+        type: folder
+        buildPhase: resources
+      # Offline Rich Agent Canvas assets (HTML/CSS/JS and vendored MIT libraries).
+      # Folder reference keeps subdirectories intact at Contents/Resources/AgentCanvas.
+      - path: Macterm/Resources/AgentCanvas
         type: folder
         buildPhase: resources
       # Icon Composer file. Xcode 26 prefers this over an Assets.xcassets
@@ -190,7 +196,10 @@ targets:
       - sdk: Metal.framework
       - sdk: MetalKit.framework
       - sdk: QuartzCore.framework
+      - sdk: QuickLookUI.framework
       - sdk: UserNotifications.framework
+      - sdk: WebKit.framework
+      - sdk: libsqlite3.tbd
     postCompileScripts:
       # Copy the session server (built from server/ or downloaded as its
       # prebuilt by setup.sh) into the app bundle at

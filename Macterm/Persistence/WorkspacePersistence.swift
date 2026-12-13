@@ -210,6 +210,13 @@ struct PaneSnapshot: Codable {
     /// (from before v2) starts one with no question. Optional, so older
     /// files decode it as nil.
     var hostSessionDirectory: String?
+    /// Persisted presentation mode (`.agentCanvas` when open in Rich Agent Canvas;
+    /// omitted/nil for ordinary terminal panes for full backward compatibility).
+    var viewMode: PaneViewMode?
+    /// Persisted rich agent session configuration (`harnessKind`, `externalSessionID`,
+    /// `modelName`, `reasoningEffort`, `approvalPolicy`) so agent tabs resume cleanly
+    /// across app restarts. Optional so older snapshots decode nil.
+    var agentConfig: AgentSessionConfiguration?
     // No `title`: the tab name is derived live from the pane's foreground
     // process, so there's nothing per-pane to persist. (An older snapshot's
     // `title` key is harmlessly ignored on decode.)
@@ -225,7 +232,9 @@ struct PaneSnapshot: Codable {
         sessionID: UUID? = nil,
         sessionName: String? = nil,
         workingDirectory: String? = nil,
-        hostSessionDirectory: String? = nil
+        hostSessionDirectory: String? = nil,
+        viewMode: PaneViewMode? = nil,
+        agentConfig: AgentSessionConfiguration? = nil
     ) {
         self.id = id
         self.projectPath = projectPath
@@ -235,6 +244,8 @@ struct PaneSnapshot: Codable {
         self.sessionName = sessionName
         self.workingDirectory = workingDirectory
         self.hostSessionDirectory = hostSessionDirectory
+        self.viewMode = viewMode
+        self.agentConfig = agentConfig
     }
 }
 
@@ -488,7 +499,14 @@ enum WorkspaceSerializer {
         guard let aliveLocalSessions else { return node }
         switch node {
         case let .pane(pane):
-            if ProjectPath.isRemote(pane.projectPath) { return .pane(pane) }
+            if ProjectPath.isRemote(pane.projectPath) {
+                return .pane(pane)
+            }
+            // Dedicated rich agent panes resume via their harness session ID
+            // rather than a local zmx shell, so preserve them across restarts.
+            if pane.viewMode == .agentCanvas, pane.agentConfig != nil {
+                return .pane(pane)
+            }
             guard let name = pane.sessionName, aliveLocalSessions.contains(name) else { return nil }
             return .pane(pane)
         case let .split(branch):
@@ -592,6 +610,8 @@ enum WorkspaceSerializer {
                 : (p.nsView?.currentPwd ?? ProcessInspector.foregroundWorkingDirectory(forPane: p))
             let needsAttention = p.executionState == .done
             let completionFailed = needsAttention && p.completionFailed
+            let persistedAgentConfig = p.agentController?.makePersistenceConfiguration() ?? p.agentConfig
+            let persistedViewMode: PaneViewMode? = p.viewMode == .agentCanvas ? .agentCanvas : nil
             return .pane(PaneSnapshot(
                 id: p.id,
                 projectPath: p.projectPath,
@@ -602,7 +622,9 @@ enum WorkspaceSerializer {
                 workingDirectory: liveCwd,
                 hostSessionDirectory: p.isRemote ? p.hostSessionDirectory.map { known in
                     p.nsView?.currentPwd.flatMap { RemoteSpawn.isSafeHostFolder($0) ? $0 : nil } ?? known
-                } : nil
+                } : nil,
+                viewMode: persistedViewMode,
+                agentConfig: persistedAgentConfig
             ))
         case let .split(b):
             return .split(SplitBranchSnapshot(
@@ -632,12 +654,16 @@ enum WorkspaceSerializer {
                 projectPath: p.workingDirectory ?? p.projectPath,
                 projectID: projectID,
                 sessionID: p.sessionID ?? UUID(),
-                sessionName: p.sessionName
+                sessionName: p.sessionName,
+                viewMode: p.viewMode ?? .terminal,
+                agentConfig: p.agentConfig
             )
             if p.needsAttention == true {
                 pane.restoreNeedsAttention(failed: p.completionFailed == true)
             }
-            if pane.isRemote { pane.hostSessionDirectory = p.hostSessionDirectory }
+            if pane.isRemote {
+                pane.hostSessionDirectory = p.hostSessionDirectory
+            }
             return .pane(pane)
         case let .split(b):
             return .split(SplitBranch(
