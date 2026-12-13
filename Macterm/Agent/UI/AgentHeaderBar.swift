@@ -16,11 +16,25 @@ struct AgentHeaderBar: View {
     let onToggleRawPTY: () -> Void
     let onTogglePeekPTY: () -> Void
     let onToggleInspector: () -> Void
+    let onOpenChangesInspector: () -> Void
+    let onOpenAgentsInspector: () -> Void
     let onToggleSearch: () -> Void
     let onExitZoom: () -> Void
 
     private var activeSession: AgentSessionState {
         session.activeSession
+    }
+
+    private var hasTurns: Bool {
+        !activeSession.turns.isEmpty
+    }
+
+    private var totalAdditions: Int {
+        session.changedFiles.reduce(0) { $0 + $1.additions }
+    }
+
+    private var totalDeletions: Int {
+        session.changedFiles.reduce(0) { $0 + $1.deletions }
     }
 
     private var activeSubagentCount: Int {
@@ -48,10 +62,14 @@ struct AgentHeaderBar: View {
 
             Spacer(minLength: 8)
 
-            // Trailing: subtle model/effort capsule, search, PTY controls, Inspector.
+            // Trailing: subtle model/effort capsule, Codex-style diff pill, subagent pill, search, PTY, Inspector.
             HStack(spacing: 6) {
-                if let modelCapsuleText {
+                if hasTurns, let modelCapsuleText {
                     modelCapsule(modelCapsuleText)
+                }
+
+                if !session.changedFiles.isEmpty {
+                    changesCounterPill
                 }
 
                 if activeSubagentCount > 0 {
@@ -62,19 +80,23 @@ struct AgentHeaderBar: View {
                     ZoomIndicator(onExit: onExitZoom)
                 }
 
-                headerIconButton(
-                    systemImage: "magnifyingglass",
-                    isActive: false,
-                    help: String(localized: "Find in canvas (⌘F)"),
-                    action: onToggleSearch
-                )
+                if hasTurns {
+                    headerIconButton(
+                        systemImage: "magnifyingglass",
+                        isActive: false,
+                        help: String(localized: "Find in canvas (⌘F)"),
+                        action: onToggleSearch
+                    )
+                }
 
-                headerIconButton(
-                    systemImage: isInlinePTYVisible ? "rectangle.bottomhalf.inset.filled" : "rectangle.bottomhalf.filled",
-                    isActive: isInlinePTYVisible,
-                    help: String(localized: "Peek Raw Terminal (⇧⌘P)"),
-                    action: onTogglePeekPTY
-                )
+                if hasLivePTY, hasTurns || isInlinePTYVisible {
+                    headerIconButton(
+                        systemImage: isInlinePTYVisible ? "rectangle.bottomhalf.inset.filled" : "rectangle.bottomhalf.filled",
+                        isActive: isInlinePTYVisible,
+                        help: String(localized: "Peek Raw Terminal (⇧⌘P)"),
+                        action: onTogglePeekPTY
+                    )
+                }
 
                 rawPTYButton
 
@@ -135,17 +157,7 @@ struct AgentHeaderBar: View {
             .padding(.vertical, 2.5)
             .background(MactermTheme.failure.opacity(0.14), in: Capsule())
         case .idle:
-            if activeSession.mode != .nativeProtocol {
-                let badgeMode: AgentConnectionMode = activeSession.harnessKind.supportsCompanionJSONL
-                    ? .companionJSONL
-                    : activeSession.mode
-                Text(AgentDesignTokens.localizedConnectionMode(badgeMode))
-                    .font(.system(size: 10.5, weight: .medium))
-                    .foregroundStyle(MactermTheme.fgDim)
-                    .padding(.horizontal, 6)
-                    .padding(.vertical, 2)
-                    .background(MactermTheme.surface, in: Capsule())
-            }
+            EmptyView()
         }
     }
 
@@ -177,8 +189,40 @@ struct AgentHeaderBar: View {
             .frame(maxWidth: 200)
     }
 
+    private var changesCounterPill: some View {
+        Button(action: onOpenChangesInspector) {
+            HStack(spacing: 5) {
+                Image(systemName: "doc.badge.plus")
+                    .font(.system(size: 10, weight: .medium))
+                    .foregroundStyle(MactermTheme.fgMuted)
+                if totalAdditions > 0 || totalDeletions > 0 {
+                    if totalAdditions > 0 {
+                        Text(verbatim: "+\(totalAdditions)")
+                            .font(.terminal(size: 10.5, weight: .semibold))
+                            .foregroundStyle(MactermTheme.success)
+                    }
+                    if totalDeletions > 0 {
+                        Text(verbatim: "-\(totalDeletions)")
+                            .font(.terminal(size: 10.5, weight: .semibold))
+                            .foregroundStyle(MactermTheme.failure)
+                    }
+                } else {
+                    Text(verbatim: "\(session.changedFiles.count)")
+                        .font(.terminal(size: 10.5, weight: .medium))
+                        .foregroundStyle(MactermTheme.fgMuted)
+                }
+            }
+            .padding(.horizontal, 7)
+            .padding(.vertical, 3)
+            .background(MactermTheme.surface, in: Capsule())
+            .overlay(Capsule().strokeBorder(MactermTheme.border, lineWidth: 1))
+        }
+        .buttonStyle(AgentCardButtonStyle())
+        .help(String(localized: "Inspect modified files"))
+    }
+
     private var subagentCounterPill: some View {
-        Button(action: onToggleInspector) {
+        Button(action: onOpenAgentsInspector) {
             HStack(spacing: 4) {
                 if runningSubagentCount > 0 {
                     Circle()

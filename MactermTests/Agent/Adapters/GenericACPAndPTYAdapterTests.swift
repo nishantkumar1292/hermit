@@ -287,4 +287,27 @@ struct GenericACPAndPTYAdapterTests {
         await adapter.stop()
         collector.cancel()
     }
+
+    @Test
+    func acp_usage_update_parses_thought_tokens_and_markdown_delta_completes_open_thinking() throws {
+        let state = AgentSessionState(harnessKind: .antigravity, workingDirectory: "/tmp")
+        state.beginTurn(id: "t-acp", userText: "Test")
+        state.appendThinkingDelta("Reasoning...", blockID: "th1", turnID: "t-acp")
+        state.appendMarkdownDelta("Final answer.", blockID: "md1", turnID: "t-acp")
+        if case let .thinking(thinking) = state.turns[0].blocks.first?.content {
+            #expect(thinking.isComplete)
+        } else {
+            Issue.record("Expected thinking block")
+        }
+
+        let usageParams = try #require(JSONValue.parse("""
+        {"update":{"sessionUpdate":"usage_update","usage":\
+        {"inputTokens":1200,"outputTokens":250,"cachedReadTokens":100,"thoughtTokens":80}}}
+        """))
+        for event in ACPProtocolCodec.parseSessionUpdate(params: usageParams, turnID: "t-acp", harnessKind: .antigravity) {
+            state.applyEvent(event)
+        }
+        #expect(state.totalTokenUsage.inputTokens == 1200)
+        #expect(state.totalTokenUsage.reasoningTokens == 80)
+    }
 }

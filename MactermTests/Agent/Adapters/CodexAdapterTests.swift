@@ -549,5 +549,15 @@ struct CodexAdapterTests {
         } else {
             Issue.record("Expected toolCallUpdated event")
         }
+
+        // Startup config warnings must NOT inject fake warning turns onto an empty session.
+        let warnState = AgentSessionState(harnessKind: .codex, workingDirectory: "/repo")
+        let warnParams = try #require(JSONValue.parse(#"{"summary":"[features].multi_agent is deprecated"}"#))
+        for method in ["configWarning", "warning", "deprecationNotice"] {
+            for event in CodexProtocolCodec.parseNotification(method: method, params: warnParams, fallbackTurnID: nil) {
+                warnState.applyEvent(event)
+            }
+        }
+        #expect(warnState.turns.isEmpty)
     }
 }

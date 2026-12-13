@@ -245,6 +245,44 @@ extension AppState {
         }
     }
 
+    /// Switches the harness on a brand-new empty native agent pane before its first turn.
+    func switchAgentHarness(for pane: Pane, to harnessKind: AgentHarnessKind) {
+        guard !pane.isMirror,
+              pane.viewMode == .agentCanvas,
+              pane.nsView == nil,
+              let existing = pane.agentController,
+              existing.state.turns.isEmpty,
+              existing.state.harnessKind != harnessKind
+        else { return }
+
+        Preferences.shared.defaultAgentHarness = switch harnessKind {
+        case .codex: "codex"
+        case .claude: "claude"
+        case .antigravity: "antigravity"
+        case .acp,
+             .genericPTY: "customACP"
+        }
+
+        let directory = existing.state.workingDirectory
+        let approvalPolicy = existing.state.approvalPolicy
+        Task { await existing.stop() }
+
+        let nextConfig = AgentSessionConfiguration(
+            harnessKind: harnessKind,
+            preferredMode: harnessKind.supportsNativeProtocol ? .nativeProtocol : .companionPTYFallback,
+            workingDirectory: directory,
+            approvalPolicy: approvalPolicy
+        )
+        pane.agentConfig = nextConfig
+        let nextController = AgentSessionController(configuration: nextConfig, ptyBridge: nil)
+        pane.agentController = nextController
+        Task { @MainActor [weak self] in
+            await nextController.start()
+            self?.saveWorkspaces()
+        }
+        saveWorkspaces()
+    }
+
     /// Toggles `pane` between Raw Ghostty Terminal (`.terminal`) and Rich Agent
     /// Canvas (`.agentCanvas`) instantaneously with zero Ghostty surface teardown.
     func toggleAgentViewMode(for pane: Pane) {

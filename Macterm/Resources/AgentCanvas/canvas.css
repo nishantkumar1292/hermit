@@ -35,7 +35,7 @@
   --radius-sm: 6px;
   --radius-md: 10px;
   --radius-lg: 13px;
-  --measure: 72ch;
+  --measure: 688px;
   --ease-out: cubic-bezier(0.2, 0.8, 0.2, 1);
 
   /* Adaptive syntax tokens (dark default, overridden on .theme-light) */
@@ -124,17 +124,17 @@ html.theme-switching *::after {
   background-clip: content-box;
 }
 
-/* Editorial Measure Column (68-76ch centered, default 72ch) */
+/* Editorial Measure Column (688px centered, matching floating composer width exactly) */
 .canvas-measure {
   width: 100%;
   max-width: calc(var(--measure) + 48px);
   margin: 0 auto;
-  padding: 20px 24px 96px;
+  padding: 20px 24px 36px;
 }
 
 @media (max-width: 480px) {
   .canvas-measure {
-    padding: 16px 16px 88px;
+    padding: 16px 16px 32px;
   }
 }
 
@@ -419,16 +419,15 @@ html.theme-switching *::after {
   border-top: 1px solid var(--border);
 }
 
-/* User Prompt Editorial Header (Linear / Craft style — never iMessage bubbles) */
+/* User Prompt Card (Claude / Codex / Antigravity clean surface) */
 .user-prompt {
   display: flex;
   flex-direction: column;
   gap: 8px;
-  padding: 12px 15px;
-  border-radius: var(--radius-md);
-  background: var(--surface-subtle);
+  padding: 11px 15px;
+  border-radius: var(--radius-lg);
+  background: var(--surface);
   border: 1px solid var(--border);
-  border-left: 2.5px solid var(--accent);
 }
 
 .user-prompt-meta {

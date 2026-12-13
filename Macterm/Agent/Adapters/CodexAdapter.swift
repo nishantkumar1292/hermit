@@ -320,11 +320,8 @@ enum CodexProtocolCodec {
              "configWarning",
              "deprecationNotice":
             let message = params["message"]?.stringValue ?? params["summary"]?.stringValue ?? method
-            return [.systemNotice(
-                turnID: turnID,
-                notice: AgentSystemNotice(level: .warning, title: "Codex", message: message),
-                timestamp: timestamp
-            )]
+            logger.info("codex notice (\(method, privacy: .public)): \(message, privacy: .public)")
+            return []
 
         default:
             return []
@@ -1653,6 +1650,9 @@ final class CodexAdapter: AgentAdapter {
                 fallbackTurnID: activeTurnID
             )
             for event in events {
+                if case let .turnStarted(payload) = event {
+                    activeTurnID = payload.turnID
+                }
                 if case let .turnCompleted(payload) = event, payload.turnID == activeTurnID {
                     activeTurnID = nil
                 }

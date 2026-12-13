@@ -416,7 +416,8 @@ struct ClaudeEventParser {
             activeAssistantMessageID = msgID
         }
 
-        let model = message["model"]?.stringValue ?? root["requestedModel"]?.stringValue
+        let rawModel = message["model"]?.stringValue ?? root["requestedModel"]?.stringValue
+        let model = (rawModel == "<synthetic>") ? nil : rawModel
         let effort = (root["perTurnEffort"]?.stringValue ?? root["effort"]?.stringValue)
             .flatMap(AgentReasoningEffort.init(harnessValue:))
         if model != nil || effort != nil || root["sessionId"]?.stringValue != nil {

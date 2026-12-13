@@ -188,10 +188,7 @@ struct AgentComposerView: View {
     }
 
     private var placeholderText: String {
-        if activeSession.mode != .nativeProtocol {
-            return String(localized: "Message \(activeSession.harnessKind.displayName)… (/ for skills, @ for files)")
-        }
-        return String(localized: "Ask \(activeSession.harnessKind.displayName) anything… (/ for skills, @ for files)")
+        String(localized: "Ask \(activeSession.harnessKind.displayName)…")
     }
 
     // MARK: - Attachments

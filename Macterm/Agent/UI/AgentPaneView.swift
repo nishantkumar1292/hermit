@@ -41,12 +41,34 @@ struct AgentPaneView: View {
     private var findQuery = ""
     @State
     private var paneWidth: CGFloat = 0
+    @State
+    private var composerDockHeight: CGFloat = 104
+    @State
+    private var inspectorTab: AgentInspectorTab = .agents
 
     private var session: AgentSessionState { controller.state }
     private var coordinator: AgentCanvasCoordinator { pane.ensureAgentCanvasCoordinator() }
     private var hasLivePTY: Bool { pane.nsView != nil }
     private var isWindowTranslucent: Bool { Preferences.shared.windowOpacity < 0.999 }
     private var usesDockedInspector: Bool { paneWidth == 0 || paneWidth >= 760 }
+
+    /// Calm, centered Claude/Codex/Antigravity-style empty state whenever no messages exist yet.
+    private var isEmptyChat: Bool {
+        session.activeSession.turns.isEmpty
+            && session.activeSubagentID == nil
+            && !showsInlinePTYDrawer
+            && !showsFloatingPromptCard
+    }
+
+    private var canSwitchEmptyHarness: Bool {
+        isEmptyChat && !hasLivePTY && session.mode == .nativeProtocol
+    }
+
+    private var workspaceBasename: String {
+        let trimmed = session.workingDirectory.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else { return "" }
+        return (trimmed as NSString).lastPathComponent
+    }
 
     private var unrecognizedPTYReason: String? {
         if case let .unrecognizedPTYPrompt(prompt) = session.pendingPrompt {
@@ -102,6 +124,18 @@ struct AgentPaneView: View {
                 onToggleInspector: {
                     appState?.toggleAgentInspector(for: pane)
                 },
+                onOpenChangesInspector: {
+                    inspectorTab = .changes
+                    if !pane.isAgentInspectorVisible {
+                        appState?.toggleAgentInspector(for: pane)
+                    }
+                },
+                onOpenAgentsInspector: {
+                    inspectorTab = .agents
+                    if !pane.isAgentInspectorVisible {
+                        appState?.toggleAgentInspector(for: pane)
+                    }
+                },
                 onToggleSearch: {
                     toggleFindBar()
                 },
@@ -145,12 +179,18 @@ struct AgentPaneView: View {
         .animation(AgentDesignTokens.panelSpring, value: pane.isAgentInspectorVisible)
         .animation(AgentDesignTokens.microSpring, value: isFindBarVisible)
         .background(isWindowTranslucent ? Color.clear : MactermTheme.bg)
+        .environment(\.colorScheme, MactermTheme.colorScheme)
         .contentShape(Rectangle())
         .simultaneousGesture(TapGesture().onEnded {
             if !focused {
                 onFocus()
             }
         })
+        .onAppear {
+            if focused, !showsInlinePTYDrawer {
+                composerFocusTick &+= 1
+            }
+        }
         .onChange(of: focused) { _, isFocused in
             if isFocused, !showsInlinePTYDrawer {
                 composerFocusTick &+= 1
@@ -184,115 +224,214 @@ struct AgentPaneView: View {
                 .transition(.move(edge: .top).combined(with: .opacity))
             }
 
-            ZStack(alignment: .bottom) {
-                AgentCanvasWebView(
-                    coordinator: coordinator,
-                    snapshot: canvasSnapshot,
-                    findQuery: isFindBarVisible ? findQuery : "",
-                    onEvent: handleCanvasEvent
-                )
+            ZStack {
+                // Layer 0: Always-warm WKWebView with exact bottom clearance for the docked composer.
+                VStack(spacing: 0) {
+                    ZStack(alignment: .bottom) {
+                        AgentCanvasWebView(
+                            coordinator: coordinator,
+                            snapshot: canvasSnapshot,
+                            findQuery: isFindBarVisible ? findQuery : "",
+                            onEvent: handleCanvasEvent
+                        )
+                        .frame(maxWidth: .infinity, maxHeight: .infinity)
+
+                        if !isWindowTranslucent {
+                            LinearGradient(
+                                colors: [.clear, MactermTheme.bg],
+                                startPoint: .top,
+                                endPoint: .bottom
+                            )
+                            .frame(height: 28)
+                            .allowsHitTesting(false)
+                        }
+
+                        if !isEmptyChat, !coordinator.isAtBottom {
+                            jumpToLatestButton
+                                .padding(.bottom, 14)
+                                .transition(.opacity.combined(with: .move(edge: .bottom)))
+                        }
+                    }
+                    .animation(AgentDesignTokens.microSpring, value: coordinator.isAtBottom)
+
+                    Color.clear
+                        .frame(height: isEmptyChat ? 0 : composerDockHeight)
+                        .allowsHitTesting(false)
+                }
+                .opacity(isEmptyChat ? 0 : 1)
+                .allowsHitTesting(!isEmptyChat)
+
+                // Layer 1: Single persistent composer that sits centered when empty and glides smoothly
+                // to the bottom dock the moment the conversation begins.
+                VStack(spacing: 0) {
+                    Spacer(minLength: 0)
+
+                    if isEmptyChat {
+                        emptyChatHeader
+                            .padding(.bottom, 16)
+                            .transition(.opacity.combined(with: .scale(scale: 0.98)))
+                    }
+
+                    composerDock
+                        .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { height in
+                            if height > 0 {
+                                composerDockHeight = height
+                            }
+                        }
+
+                    if isEmptyChat {
+                        Spacer(minLength: 0)
+                        Color.clear
+                            .frame(height: 36)
+                            .allowsHitTesting(false)
+                    }
+                }
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
-
-                if !isWindowTranslucent {
-                    LinearGradient(
-                        colors: [.clear, MactermTheme.bg],
-                        startPoint: .top,
-                        endPoint: .bottom
-                    )
-                    .frame(height: 28)
-                    .allowsHitTesting(false)
-                }
-
-                if !coordinator.isAtBottom {
-                    jumpToLatestButton
-                        .padding(.bottom, 14)
-                        .transition(.opacity.combined(with: .move(edge: .bottom)))
-                }
+                .animation(AgentDesignTokens.panelSpring, value: isEmptyChat)
             }
-            .animation(AgentDesignTokens.microSpring, value: coordinator.isAtBottom)
+        }
+    }
 
-            VStack(spacing: 8) {
-                if showsInlinePTYDrawer {
-                    AgentInlinePTYDrawer(
-                        pane: pane,
-                        reason: unrecognizedPTYReason,
-                        isZoomed: isZoomed,
-                        isSplit: isSplit,
-                        isNonLeaderMirror: isNonLeaderMirror,
-                        onFocus: onFocus,
-                        onProcessExit: onProcessExit,
-                        onCommandFinished: onCommandFinished,
-                        onAdaptiveBackgroundChange: onAdaptiveBackgroundChange,
-                        onSplitRequest: onSplitRequest,
-                        onZoomRequest: onZoomRequest,
-                        onOpenFullPTY: {
-                            pane.isInlinePTYDrawerVisible = false
-                            appState?.toggleAgentViewMode(for: pane)
-                        },
-                        onClose: {
-                            dismissInlinePTYDrawer()
-                        }
+    private var emptyChatHeader: some View {
+        VStack(spacing: 12) {
+            HStack(spacing: 9) {
+                AgentDesignTokens.harnessIconView(session.harnessKind, size: 22, tint: MactermTheme.fg)
+                Text(verbatim: session.harnessKind.displayName)
+                    .font(.system(size: 21, weight: .semibold))
+                    .foregroundStyle(MactermTheme.fg)
+            }
+
+            if canSwitchEmptyHarness {
+                emptyHarnessSwitcher
+            } else if !workspaceBasename.isEmpty {
+                Text(verbatim: workspaceBasename)
+                    .font(.terminal(size: 11.5))
+                    .foregroundStyle(MactermTheme.fgDim)
+            }
+        }
+    }
+
+    private var emptyHarnessSwitcher: some View {
+        let choices: [AgentHarnessKind] = [.codex, .claude, .antigravity]
+        return HStack(spacing: 4) {
+            ForEach(choices, id: \.shortName) { kind in
+                let isSelected = session.harnessKind == kind
+                Button {
+                    appState?.switchAgentHarness(for: pane, to: kind)
+                    composerFocusTick &+= 1
+                } label: {
+                    HStack(spacing: 5) {
+                        AgentDesignTokens.harnessIconView(
+                            kind,
+                            size: 11.5,
+                            tint: isSelected ? MactermTheme.fg : MactermTheme.fgMuted
+                        )
+                        Text(verbatim: kind.displayName)
+                            .font(.system(size: 11.5, weight: isSelected ? .semibold : .medium))
+                            .foregroundStyle(isSelected ? MactermTheme.fg : MactermTheme.fgMuted)
+                    }
+                    .padding(.horizontal, 10)
+                    .padding(.vertical, 5)
+                    .background(
+                        isSelected ? MactermTheme.surface : Color.clear,
+                        in: Capsule()
+                    )
+                    .overlay(
+                        Capsule()
+                            .strokeBorder(isSelected ? MactermTheme.border : Color.clear, lineWidth: 1)
                     )
                 }
+                .buttonStyle(AgentCardButtonStyle())
+            }
+        }
+        .padding(3)
+        .background(MactermTheme.surface.opacity(0.45), in: Capsule())
+        .overlay(Capsule().strokeBorder(MactermTheme.border.opacity(0.7), lineWidth: 1))
+    }
 
-                if showsFloatingPromptCard, let prompt = session.pendingPrompt {
-                    AgentPromptCardView(
-                        prompt: prompt,
-                        onRespond: { response in
-                            Task { await controller.respondToPrompt(response) }
-                        },
-                        onOpenInlinePTY: {
-                            pane.isInlinePTYDrawerVisible = true
-                        }
-                    )
-                    .padding(.horizontal, AgentDesignTokens.horizontalInset)
-                }
-
-                AgentComposerView(
-                    session: session,
-                    draftText: $draftText,
-                    attachments: $attachments,
-                    focusRequestTick: composerFocusTick,
-                    onSend: { text, attached in
-                        onFocus()
-                        Task {
-                            await controller.sendPrompt(text, attachments: attached)
-                            coordinator.scrollToBottom()
-                        }
+    private var composerDock: some View {
+        VStack(spacing: 8) {
+            if showsInlinePTYDrawer {
+                AgentInlinePTYDrawer(
+                    pane: pane,
+                    reason: unrecognizedPTYReason,
+                    isZoomed: isZoomed,
+                    isSplit: isSplit,
+                    isNonLeaderMirror: isNonLeaderMirror,
+                    onFocus: onFocus,
+                    onProcessExit: onProcessExit,
+                    onCommandFinished: onCommandFinished,
+                    onAdaptiveBackgroundChange: onAdaptiveBackgroundChange,
+                    onSplitRequest: onSplitRequest,
+                    onZoomRequest: onZoomRequest,
+                    onOpenFullPTY: {
+                        pane.isInlinePTYDrawerVisible = false
+                        appState?.toggleAgentViewMode(for: pane)
                     },
-                    onInterrupt: {
-                        Task { await controller.interrupt() }
-                    },
-                    onSelectModel: { modelID in
-                        Task { await controller.selectModel(modelID) }
-                    },
-                    onSelectEffort: { effort in
-                        Task { await controller.selectReasoningEffort(effort) }
-                    },
-                    onSelectApprovalPolicy: { policy in
-                        Task { await controller.selectApprovalPolicy(policy) }
-                    },
-                    onRegisterFocusAction: { action in
-                        pane.focusAgentComposerAction = action
-                    },
-                    hasPendingPermissionApproval: pendingPermissionRequest != nil,
-                    onApprovePendingPermission: {
-                        approvePrimaryPermission()
-                    },
-                    onUnhandledEscape: {
-                        handleEscape()
+                    onClose: {
+                        dismissInlinePTYDrawer()
                     }
                 )
             }
-            .animation(AgentDesignTokens.panelSpring, value: showsInlinePTYDrawer)
-            .animation(AgentDesignTokens.panelSpring, value: showsFloatingPromptCard)
+
+            if showsFloatingPromptCard, let prompt = session.pendingPrompt {
+                AgentPromptCardView(
+                    prompt: prompt,
+                    onRespond: { response in
+                        Task { await controller.respondToPrompt(response) }
+                    },
+                    onOpenInlinePTY: {
+                        pane.isInlinePTYDrawerVisible = true
+                    }
+                )
+                .padding(.horizontal, AgentDesignTokens.horizontalInset)
+            }
+
+            AgentComposerView(
+                session: session,
+                draftText: $draftText,
+                attachments: $attachments,
+                focusRequestTick: composerFocusTick,
+                onSend: { text, attached in
+                    onFocus()
+                    Task {
+                        await controller.sendPrompt(text, attachments: attached)
+                        coordinator.scrollToBottom()
+                    }
+                },
+                onInterrupt: {
+                    Task { await controller.interrupt() }
+                },
+                onSelectModel: { modelID in
+                    Task { await controller.selectModel(modelID) }
+                },
+                onSelectEffort: { effort in
+                    Task { await controller.selectReasoningEffort(effort) }
+                },
+                onSelectApprovalPolicy: { policy in
+                    Task { await controller.selectApprovalPolicy(policy) }
+                },
+                onRegisterFocusAction: { action in
+                    pane.focusAgentComposerAction = action
+                },
+                hasPendingPermissionApproval: pendingPermissionRequest != nil,
+                onApprovePendingPermission: {
+                    approvePrimaryPermission()
+                },
+                onUnhandledEscape: {
+                    handleEscape()
+                }
+            )
         }
+        .animation(AgentDesignTokens.panelSpring, value: showsInlinePTYDrawer)
+        .animation(AgentDesignTokens.panelSpring, value: showsFloatingPromptCard)
     }
 
     private var inspectorDrawer: some View {
         AgentInspectorDrawer(
             session: session,
             hasLivePTY: hasLivePTY,
+            selectedTab: $inspectorTab,
             onInspectSubagent: { subagentID in
                 Task { await controller.inspectSubagent(id: subagentID) }
             },

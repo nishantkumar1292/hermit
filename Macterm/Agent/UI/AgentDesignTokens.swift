@@ -11,8 +11,8 @@ enum AgentDesignTokens {
     /// Height of the hairline top bar above the canvas.
     static let headerHeight: CGFloat = 36
     /// Maximum readable measure for the floating composer and prompt cards,
-    /// matching the 68-76ch editorial column inside the canvas.
-    static let contentMaxWidth: CGFloat = 760
+    /// matching `--measure: 688px` in `canvas.css` so composer and prose edges align exactly.
+    static let contentMaxWidth: CGFloat = 688
     /// Corner radius of the floating composer card and prompt cards.
     static let cardCornerRadius: CGFloat = 14
     /// Corner radius for compact control pills and chips.
@@ -21,8 +21,8 @@ enum AgentDesignTokens {
     static let inspectorCardCornerRadius: CGFloat = 12
     /// Width of the trailing Inspector glass drawer (matches `ProjectMemoryPanel.width`).
     static let inspectorWidth: CGFloat = 320
-    /// Horizontal outer gutter around floating cards above the bottom edge.
-    static let horizontalInset: CGFloat = 12
+    /// Horizontal outer gutter around floating cards, matching `.canvas-measure` 24px padding.
+    static let horizontalInset: CGFloat = 24
     /// Default height of the slide-up inline PTY drawer.
     static let inlinePTYDefaultHeight: CGFloat = 240
     /// Allowed vertical bounds when dragging the inline PTY drawer handle.

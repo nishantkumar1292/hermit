@@ -34,6 +34,8 @@ enum AgentInspectorTab: String, CaseIterable, Identifiable {
 struct AgentInspectorDrawer: View {
     let session: AgentSessionState
     let hasLivePTY: Bool
+    @Binding
+    var selectedTab: AgentInspectorTab
     let onInspectSubagent: (String) -> Void
     let onReturnToRoot: () -> Void
     let onUseSkill: (String) -> Void
@@ -45,8 +47,6 @@ struct AgentInspectorDrawer: View {
     let onTogglePeekPTY: () -> Void
     let onClose: () -> Void
 
-    @State
-    private var selectedTab: AgentInspectorTab = .agents
     @State
     private var expandedDiffPaths: Set<String> = []
     @State

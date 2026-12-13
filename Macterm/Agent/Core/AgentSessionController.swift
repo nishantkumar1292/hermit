@@ -38,6 +38,8 @@ final class AgentSessionController: Identifiable {
     private var dismissedPTYPromptIDs: Set<String> = []
     @ObservationIgnored
     private var isStarted = false
+    @ObservationIgnored
+    private var startupTask: Task<Void, Never>?
 
     init(
         configuration: AgentSessionConfiguration,
@@ -73,18 +75,30 @@ final class AgentSessionController: Identifiable {
 
     /// Starts the configured adapter (native protocol, companion JSONL, or PTY fallback) and discovers skills.
     func start() async {
+        if let startupTask {
+            await startupTask.value
+            return
+        }
         guard !isStarted else { return }
         isStarted = true
-        await refreshSkillsAndCommands()
+        let task = Task { @MainActor [weak self] in
+            guard let self else { return }
+            await refreshSkillsAndCommands()
 
-        let startConfig = makeStartConfig(forCompanion: state.mode != .nativeProtocol)
+            let startConfig = makeStartConfig(forCompanion: state.mode != .nativeProtocol)
 
-        if state.mode == .nativeProtocol {
-            let adapter = adapterFactory(state.harnessKind, .nativeProtocol, ptyBridge)
-            await activateAdapter(adapter, startConfig: startConfig)
-        } else {
-            await startCompanionWithFallback(startConfig: startConfig)
-            startPTYMonitorLoop()
+            if state.mode == .nativeProtocol {
+                let adapter = adapterFactory(state.harnessKind, .nativeProtocol, ptyBridge)
+                await activateAdapter(adapter, startConfig: startConfig)
+            } else {
+                await startCompanionWithFallback(startConfig: startConfig)
+                startPTYMonitorLoop()
+            }
+        }
+        startupTask = task
+        await task.value
+        if startupTask == task {
+            startupTask = nil
         }
     }
 
@@ -118,7 +132,25 @@ final class AgentSessionController: Identifiable {
         let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty || !attachments.isEmpty else { return }
 
-        if !isStarted {
+        // Record the submitted prompt right away whenever the native handshake is still finishing or
+        // a structured Companion CLI has not yet written its first JSONL file, so the empty centered
+        // composer transitions immediately into the conversation stream with zero latency.
+        let needsProvisionalTurn = startupTask != nil
+            || !isStarted
+            || activeAdapter == nil
+            || (state.mode == .companionPTYFallback && state.harnessKind.supportsCompanionJSONL)
+        if needsProvisionalTurn {
+            state.beginTurn(
+                id: "pending-prompt-\(UUID().uuidString)",
+                userText: trimmed,
+                attachments: attachments,
+                isStreaming: true
+            )
+        }
+
+        if let startupTask {
+            await startupTask.value
+        } else if !isStarted {
             await start()
         }
 
@@ -298,7 +330,7 @@ final class AgentSessionController: Identifiable {
             do {
                 try await candidate.start(configuration: startConfig)
                 await stopCurrentAdapter()
-                state.turns.removeAll { $0.id.hasPrefix("pty-turn-") }
+                state.turns.removeAll { $0.id.hasPrefix("pty-turn-") || $0.id.hasPrefix("pending-prompt-") }
                 activeAdapter = candidate
                 state.mode = .companionJSONL
                 consumeEvents(from: candidate)
@@ -363,6 +395,8 @@ final class AgentSessionController: Identifiable {
 
     /// Stops the active adapter, PTY monitor, and all subagent transcript tailers.
     func stop() async {
+        startupTask?.cancel()
+        startupTask = nil
         isStarted = false
         ptyMonitorTask?.cancel()
         ptyMonitorTask = nil

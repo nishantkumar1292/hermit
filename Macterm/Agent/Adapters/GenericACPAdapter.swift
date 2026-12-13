@@ -183,6 +183,21 @@ enum ACPProtocolCodec {
             }
             return [.sessionMetadata(meta)]
 
+        case "usage_update":
+            let usageObj = update["usage"] ?? update
+            let input = usageObj["inputTokens"]?.intValue ?? usageObj["input_tokens"]?.intValue ?? 0
+            let output = usageObj["outputTokens"]?.intValue ?? usageObj["output_tokens"]?.intValue ?? 0
+            let cached = usageObj["cachedReadTokens"]?.intValue ?? usageObj["cached_input_tokens"]?.intValue ?? 0
+            let reasoning = usageObj["thoughtTokens"]?.intValue ?? usageObj["reasoningTokens"]?.intValue ?? 0
+            let total = AgentTokenUsage(
+                inputTokens: input,
+                outputTokens: output,
+                cachedInputTokens: cached,
+                reasoningTokens: reasoning
+            )
+            guard !total.isEmpty else { return [] }
+            return [.totalTokenUsageUpdated(turnID: turnID, turnUsage: total, sessionTotal: total)]
+
         default:
             return []
         }
@@ -650,7 +665,13 @@ final class GenericACPAdapter: AgentAdapter {
         let input = value["inputTokens"]?.intValue ?? value["input_tokens"]?.intValue ?? 0
         let output = value["outputTokens"]?.intValue ?? value["output_tokens"]?.intValue ?? 0
         let cached = value["cachedReadTokens"]?.intValue ?? value["cached_input_tokens"]?.intValue ?? 0
+        let reasoning = value["thoughtTokens"]?.intValue ?? value["reasoningTokens"]?.intValue ?? 0
         guard input > 0 || output > 0 else { return nil }
-        return AgentTokenUsage(inputTokens: input, outputTokens: output, cachedInputTokens: cached)
+        return AgentTokenUsage(
+            inputTokens: input,
+            outputTokens: output,
+            cachedInputTokens: cached,
+            reasoningTokens: reasoning
+        )
     }
 }

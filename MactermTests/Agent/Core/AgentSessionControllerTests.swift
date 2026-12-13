@@ -251,4 +251,81 @@ struct AgentSessionControllerTests {
 
         await controller.stop()
     }
+
+    @Test
+    func send_prompt_awaits_in_flight_native_handshake_without_failing_or_duplicating_turn() async {
+        let slowStub = SlowStartAdapter(harnessKind: .antigravity)
+        let config = AgentSessionConfiguration(
+            harnessKind: .antigravity,
+            preferredMode: .nativeProtocol,
+            workingDirectory: "/tmp/demo"
+        )
+        let controller = AgentSessionController(configuration: config) { _, _, _ in slowStub }
+
+        let startTask = Task { await controller.start() }
+        // Yield briefly so start() enters its handshake before sendPrompt runs.
+        try? await Task.sleep(for: .milliseconds(25))
+
+        await controller.sendPrompt("Explain hash tables")
+        await startTask.value
+        for _ in 0 ..< 25 where !controller.exportMarkdownTranscript().contains("Answer: Explain hash tables") {
+            try? await Task.sleep(for: .milliseconds(20))
+        }
+
+        #expect(slowStub.sentPrompts == ["Explain hash tables"])
+        #expect(controller.state.turns.count == 1)
+        #expect(controller.state.turns[0].userText == "Explain hash tables")
+        #expect(controller.exportMarkdownTranscript().contains("Answer: Explain hash tables"))
+
+        await controller.stop()
+    }
+}
+
+@MainActor
+private final class SlowStartAdapter: AgentAdapter {
+    let harnessKind: AgentHarnessKind
+    let connectionMode: AgentConnectionMode = .nativeProtocol
+    let capabilities: AgentAdapterCapabilities = .fullNative
+    let events: AsyncStream<AgentNormalizedEvent>
+
+    private let continuation: AsyncStream<AgentNormalizedEvent>.Continuation
+    private var ready = false
+    var sentPrompts: [String] = []
+
+    init(harnessKind: AgentHarnessKind) {
+        self.harnessKind = harnessKind
+        let pair = AsyncStream<AgentNormalizedEvent>.makeStream()
+        events = pair.stream
+        continuation = pair.continuation
+    }
+
+    func start(configuration _: AgentAdapterStartConfig) async throws {
+        try? await Task.sleep(for: .milliseconds(120))
+        ready = true
+        continuation.yield(.sessionMetadata(AgentSessionMetadataUpdate(
+            externalSessionID: "slow-sess-1",
+            connectionMode: .nativeProtocol
+        )))
+        continuation.yield(.runStateChanged(.idle))
+    }
+
+    func sendPrompt(_ text: String, attachments _: [AgentAttachment]) async throws {
+        guard ready else {
+            throw AgentAdapterError.sessionNotStarted
+        }
+        sentPrompts.append(text)
+        continuation.yield(.turnStarted(AgentTurnStartPayload(turnID: "srv-turn-1", userText: text)))
+        continuation.yield(.markdownCompleted(AgentTextBlockPayload(
+            turnID: "srv-turn-1",
+            blockID: "b1",
+            text: "Answer: \(text)"
+        )))
+        continuation.yield(.turnCompleted(AgentTurnCompletionPayload(turnID: "srv-turn-1")))
+    }
+
+    func interrupt() async throws {}
+    func respond(to _: AgentPromptResponse) async throws {}
+    func stop() async {
+        continuation.finish()
+    }
 }

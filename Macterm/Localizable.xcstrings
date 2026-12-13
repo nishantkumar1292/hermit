@@ -1720,18 +1720,18 @@
         }
       }
     },
-    "Ask %@ anything… (/ for skills, @ for files)" : {
+    "Ask %@…" : {
       "localizations" : {
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "%@에게 무엇이든 질문… (/로 스킬, @로 파일)"
+            "value" : "%@에게 질문…"
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "向 %@ 提出任何问题…（/ 调用技能，@ 引用文件）"
+            "value" : "向 %@ 提问…"
           }
         }
       }
@@ -4801,6 +4801,22 @@
         }
       }
     },
+    "Inspect modified files" : {
+      "localizations" : {
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "수정된 파일 검사"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "检查已修改的文件"
+          }
+        }
+      }
+    },
     "Inspector" : {
       "localizations" : {
         "ko" : {
@@ -5964,22 +5980,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "中"
-          }
-        }
-      }
-    },
-    "Message %@… (/ for skills, @ for files)" : {
-      "localizations" : {
-        "ko" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "%@에게 메시지 보내기… (/로 스킬, @로 파일)"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "给 %@ 发消息…（/ 调用技能，@ 引用文件）"
           }
         }
       }

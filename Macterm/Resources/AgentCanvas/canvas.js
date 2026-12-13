@@ -53,6 +53,7 @@
     // 120Hz progressive stream reveal jobs for live chunked markdown arrivals
     streamReveals: new Map(), // blockID -> reveal job
     streamRevealRafId: 0,
+    streamRevealTimerId: 0,
     // Find state
     findQuery: "",
     findMatches: [],
@@ -1478,7 +1479,6 @@
 
     return (
       '<div class="user-prompt">' +
-      '<div class="user-prompt-meta"><span>Prompt</span></div>' +
       (turn.userPrompt ? '<div class="user-prompt-text">' + escapeHtml(turn.userPrompt) + "</div>" : "") +
       (attHTML ? '<div class="user-attachments">' + attHTML + "</div>" : "") +
       "</div>"
@@ -2235,18 +2235,61 @@
     return Math.max(460, Math.min(2600, remaining / 0.55));
   }
 
+  function scheduleStreamRevealTick() {
+    if (!state.streamReveals.size) return;
+    if (!state.streamRevealRafId) {
+      state.streamRevealRafId = requestAnimationFrame(stepStreamReveals);
+    }
+    if (!state.streamRevealTimerId) {
+      // Fallback timer guarantees reveal completes even when WebKit pauses rAF in background/parallel tabs.
+      state.streamRevealTimerId = setTimeout(stepStreamReveals, 24);
+    }
+  }
+
+  function clearStreamRevealSchedulers() {
+    if (state.streamRevealRafId) {
+      cancelAnimationFrame(state.streamRevealRafId);
+      state.streamRevealRafId = 0;
+    }
+    if (state.streamRevealTimerId) {
+      clearTimeout(state.streamRevealTimerId);
+      state.streamRevealTimerId = 0;
+    }
+  }
+
   function startOrUpdateStreamReveal(turnID, block, blockEl, startLen) {
     const proseEl = blockEl ? blockEl.querySelector(".prose") : null;
     if (!proseEl) return;
     const targetText = (block.kind && block.kind.text) || "";
     const existing = state.streamReveals.get(block.id);
 
+    // Never hold an offscreen reveal job in a hidden tab; commit directly so switching back shows final prose.
+    if (document.hidden) {
+      if (existing) {
+        existing.blockEl = blockEl;
+        existing.proseEl = proseEl;
+        existing.targetText = targetText;
+        existing.finalIsStreaming = Boolean(block.isStreaming);
+        finishStreamRevealJob(existing);
+      } else {
+        blockEl.classList.toggle("is-streaming", Boolean(block.isStreaming));
+        proseEl.innerHTML = renderMarkdownToHTML(targetText, block.id, Boolean(block.isStreaming));
+        hydrateInteractiveNodes(proseEl);
+      }
+      return;
+    }
+
+    const now = performance.now();
     if (existing) {
       existing.blockEl = blockEl;
       existing.proseEl = proseEl;
       existing.targetText = targetText;
       existing.finalIsStreaming = Boolean(block.isStreaming);
       existing.charsPerSec = computeRevealRate(Math.max(1, targetText.length - existing.revealedLen));
+      if (!existing.finalIsStreaming && now - existing.startedAt >= 650) {
+        finishStreamRevealJob(existing);
+        return;
+      }
     } else {
       const initialStep = Math.max(startLen, Math.min(targetText.length, startLen + 18));
       const initialIdx = nextRevealIndex(targetText, startLen, initialStep);
@@ -2259,7 +2302,8 @@
         revealedLen: initialIdx,
         finalIsStreaming: Boolean(block.isStreaming),
         charsPerSec: computeRevealRate(Math.max(1, targetText.length - initialIdx)),
-        lastFrameAt: performance.now(),
+        startedAt: now,
+        lastFrameAt: now,
       };
       blockEl.classList.add("is-streaming");
       proseEl.innerHTML = renderMarkdownToHTML(targetText.slice(0, initialIdx), block.id, true);
@@ -2272,13 +2316,14 @@
       state.streamReveals.set(block.id, job);
     }
 
-    if (!state.streamRevealRafId) {
-      state.streamRevealRafId = requestAnimationFrame(stepStreamReveals);
-    }
+    scheduleStreamRevealTick();
   }
 
   function finishStreamRevealJob(job) {
     state.streamReveals.delete(job.blockID);
+    if (state.streamReveals.size === 0) {
+      clearStreamRevealSchedulers();
+    }
     if (!job.blockEl || !job.blockEl.isConnected || !job.proseEl) return;
     job.blockEl.classList.toggle("is-streaming", job.finalIsStreaming);
     job.proseEl.innerHTML = renderMarkdownToHTML(job.targetText, job.blockID, job.finalIsStreaming);
@@ -2287,17 +2332,13 @@
 
   function cancelStreamReveal(blockID) {
     state.streamReveals.delete(blockID);
-    if (state.streamReveals.size === 0 && state.streamRevealRafId) {
-      cancelAnimationFrame(state.streamRevealRafId);
-      state.streamRevealRafId = 0;
+    if (state.streamReveals.size === 0) {
+      clearStreamRevealSchedulers();
     }
   }
 
   function flushAllStreamReveals() {
-    if (state.streamRevealRafId) {
-      cancelAnimationFrame(state.streamRevealRafId);
-      state.streamRevealRafId = 0;
-    }
+    clearStreamRevealSchedulers();
     if (!state.streamReveals.size) return;
     const jobs = Array.from(state.streamReveals.values());
     for (const job of jobs) {
@@ -2305,10 +2346,41 @@
     }
   }
 
-  function stepStreamReveals(now) {
-    state.streamRevealRafId = 0;
+  function flushCompletedStreamReveals() {
+    if (!state.streamReveals.size) return;
+    let anyFlushed = false;
+    for (const job of Array.from(state.streamReveals.values())) {
+      if (!job.finalIsStreaming) {
+        finishStreamRevealJob(job);
+        anyFlushed = true;
+      }
+    }
+    if (anyFlushed) {
+      maybeAutoScroll(false);
+    }
+  }
+
+  document.addEventListener("visibilitychange", function () {
+    if (!document.hidden) {
+      flushCompletedStreamReveals();
+      if (state.streamReveals.size > 0) {
+        scheduleStreamRevealTick();
+      }
+    }
+  });
+
+  window.addEventListener("focus", function () {
+    flushCompletedStreamReveals();
+    if (state.streamReveals.size > 0) {
+      scheduleStreamRevealTick();
+    }
+  });
+
+  function stepStreamReveals() {
+    clearStreamRevealSchedulers();
     if (!state.streamReveals.size) return;
 
+    const now = performance.now();
     let anyUpdated = false;
     let anyFinished = false;
     for (const job of Array.from(state.streamReveals.values())) {
@@ -2316,7 +2388,13 @@
         state.streamReveals.delete(job.blockID);
         continue;
       }
-      const dt = Math.min(0.05, Math.max(0.004, (now - job.lastFrameAt) / 1000));
+      if (document.hidden) {
+        finishStreamRevealJob(job);
+        anyUpdated = true;
+        anyFinished = true;
+        continue;
+      }
+      const dt = Math.min(0.5, Math.max(0.004, (now - job.lastFrameAt) / 1000));
       job.lastFrameAt = now;
       const desired = job.revealedLen + Math.max(2, job.charsPerSec * dt);
       const nextIdx = nextRevealIndex(job.targetText, job.revealedLen, desired);
@@ -2345,7 +2423,7 @@
       maybeAutoScroll(true);
     }
     if (state.streamReveals.size > 0) {
-      state.streamRevealRafId = requestAnimationFrame(stepStreamReveals);
+      scheduleStreamRevealTick();
     }
   }
 

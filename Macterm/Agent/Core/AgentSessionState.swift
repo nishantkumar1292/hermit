@@ -197,6 +197,7 @@ final class AgentSessionState: Identifiable {
     ) {
         guard !delta.isEmpty else { return }
         let turnIndex = ensureActiveTurnIndex(preferredTurnID: turnID, timestamp: timestamp)
+        completeOpenThinkingBlocks(inTurnAt: turnIndex, timestamp: timestamp)
         if let blockID,
            let blockIndex = turns[turnIndex].blocks.lastIndex(where: { $0.id == blockID }),
            case let .markdown(existing) = turns[turnIndex].blocks[blockIndex].content
@@ -269,6 +270,22 @@ final class AgentSessionState: Identifiable {
             summary: summary,
             timestamp: timestamp
         ))
+    }
+
+    private func completeOpenThinkingBlocks(inTurnAt turnIndex: Int, timestamp: Date) {
+        for blockIndex in turns[turnIndex].blocks.indices {
+            guard case var .thinking(thinking) = turns[turnIndex].blocks[blockIndex].content,
+                  !thinking.isComplete
+            else { continue }
+            thinking.isComplete = true
+            let elapsed = timestamp.timeIntervalSince(turns[turnIndex].blocks[blockIndex].createdAt)
+            if thinking.durationSeconds == nil, elapsed > 0.05 {
+                thinking.durationSeconds = elapsed
+            }
+            turns[turnIndex].blocks[blockIndex].content = .thinking(thinking)
+            turns[turnIndex].blocks[blockIndex].isStreaming = false
+            turns[turnIndex].blocks[blockIndex].updatedAt = timestamp
+        }
     }
 
     private func applyThinkingDelta(_ payload: AgentThinkingDeltaPayload) {
