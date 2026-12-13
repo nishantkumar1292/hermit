@@ -301,5 +301,20 @@ struct AntigravityAdapterTests {
         )
         #expect(rows.count == 1)
         #expect(rows[0]["name"] == "Root Conv")
+
+        // Checkpoint cleanly and remove sidecars to match a closed WAL-flagged DB (e.g. conversation_summaries.db).
+        #expect(sqlite3_exec(db, "PRAGMA wal_checkpoint(TRUNCATE);", nil, nil, nil) == SQLITE_OK)
+        sqlite3_close(db)
+        db = nil
+        try? FileManager.default.removeItem(atPath: dbPath + "-wal")
+        try? FileManager.default.removeItem(atPath: dbPath + "-shm")
+        #expect(!FileManager.default.fileExists(atPath: dbPath + "-wal"))
+        let postCloseRows = SQLiteReadOnlyStore.query(
+            databasePath: dbPath,
+            sql: "SELECT id, name FROM t WHERE id = ?",
+            bindings: ["c1"]
+        )
+        #expect(postCloseRows.count == 1)
+        #expect(postCloseRows[0]["name"] == "Root Conv")
     }
 }

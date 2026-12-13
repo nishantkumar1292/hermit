@@ -16,8 +16,9 @@ enum SQLiteReadOnlyStore {
     private static let retryDelayMicroseconds: useconds_t = 75000
 
     /// Executes a parameterized read-only SQL query and returns rows as string maps.
-    /// Retries on transient WAL lock contention and falls back to an `immutable=1`
-    /// snapshot read when the database stays locked or its WAL sidecar is inaccessible.
+    /// Uses `immutable=1` directly when no `-wal` sidecar is present (preventing SQLite
+    /// from logging `ENOENT` while probing WAL-flagged databases read-only), and retries
+    /// on transient WAL lock contention when an active `-wal` sidecar exists.
     static func query(
         databasePath: String,
         sql: String,
@@ -25,21 +26,24 @@ enum SQLiteReadOnlyStore {
     ) -> [[String: String]] {
         guard FileManager.default.fileExists(atPath: databasePath) else { return [] }
 
-        let standardURI = makeReadOnlyURI(databasePath: databasePath, immutable: false)
-        attemptLoop: for attempt in 0 ..< maxBusyAttempts {
-            switch runQuery(uri: standardURI, sql: sql, bindings: bindings, busyTimeoutMs: busyTimeoutMs) {
-            case let .success(rows):
-                return rows
-            case .busy:
-                if attempt + 1 < maxBusyAttempts {
-                    usleep(retryDelayMicroseconds)
+        let hasActiveWAL = FileManager.default.fileExists(atPath: databasePath + "-wal")
+        if hasActiveWAL {
+            let standardURI = makeReadOnlyURI(databasePath: databasePath, immutable: false)
+            attemptLoop: for attempt in 0 ..< maxBusyAttempts {
+                switch runQuery(uri: standardURI, sql: sql, bindings: bindings, busyTimeoutMs: busyTimeoutMs) {
+                case let .success(rows):
+                    return rows
+                case .busy:
+                    if attempt + 1 < maxBusyAttempts {
+                        usleep(retryDelayMicroseconds)
+                    }
+                case .failed:
+                    break attemptLoop
                 }
-            case .failed:
-                break attemptLoop
             }
         }
 
-        // Fallback: immutable snapshot read bypasses WAL locks and read-only SHM limits.
+        // Direct or fallback immutable snapshot read bypasses WAL sidecar creation and locks.
         let immutableURI = makeReadOnlyURI(databasePath: databasePath, immutable: true)
         if case let .success(rows) = runQuery(uri: immutableURI, sql: sql, bindings: bindings, busyTimeoutMs: 0) {
             return rows

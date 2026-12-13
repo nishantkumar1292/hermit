@@ -284,7 +284,7 @@ final class AgentSessionController: Identifiable {
 
     /// Samples Companion PTY health: detects unrecognized interactive prompts and auto-upgrades
     /// from PTY fallback to structured JSONL companion once the CLI creates its log file.
-    func pollPTYHealth(now: Date = Date()) async {
+    func pollPTYHealth(now: Date = Date(), checkUpgrade: Bool = true) async {
         guard state.mode != .nativeProtocol, let bridge = ptyBridge else { return }
 
         if let cwd = bridge.workingDirectory(), !cwd.isEmpty, cwd != state.workingDirectory {
@@ -292,12 +292,13 @@ final class AgentSessionController: Identifiable {
         }
 
         // Auto-upgrade from PTY fallback to live JSONL companion once a structured session log appears.
-        if state.mode == .companionPTYFallback, state.harnessKind.supportsCompanionJSONL {
+        if checkUpgrade, state.mode == .companionPTYFallback, state.harnessKind.supportsCompanionJSONL {
             let startConfig = makeStartConfig(forCompanion: true)
             let candidate = adapterFactory(state.harnessKind, .companionJSONL, bridge)
             do {
                 try await candidate.start(configuration: startConfig)
                 await stopCurrentAdapter()
+                state.turns.removeAll { $0.id.hasPrefix("pty-turn-") }
                 activeAdapter = candidate
                 state.mode = .companionJSONL
                 consumeEvents(from: candidate)
@@ -434,10 +435,12 @@ final class AgentSessionController: Identifiable {
     private func startPTYMonitorLoop() {
         ptyMonitorTask?.cancel()
         ptyMonitorTask = Task { [weak self] in
+            var tick = 0
             while !Task.isCancelled {
                 try? await Task.sleep(for: .milliseconds(750))
                 guard !Task.isCancelled, let self else { break }
-                await pollPTYHealth()
+                tick &+= 1
+                await pollPTYHealth(checkUpgrade: tick.isMultiple(of: 2))
             }
         }
     }

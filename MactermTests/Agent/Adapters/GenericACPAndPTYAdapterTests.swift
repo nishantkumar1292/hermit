@@ -145,6 +145,7 @@ struct GenericACPAndPTYAdapterTests {
         let firstTurn = try #require(state.turns.first)
         #expect(state.turns.count == 1)
         #expect(firstTurn.userText == "Hello")
+        #expect(!firstTurn.isStreaming)
         if case let .unrecognizedPTYPrompt(prompt) = state.pendingPrompt {
             #expect(prompt.lastLines.contains("[y/N]"))
             // Dismissing the prompt must keep it suppressed across subsequent polls while viewport is unchanged.
@@ -160,6 +161,39 @@ struct GenericACPAndPTYAdapterTests {
 
         try await adapter.sendPrompt("Next step", attachments: [])
         #expect(bridge.sentInputs.last == "Next step\r")
+
+        await adapter.stop()
+        collector.cancel()
+    }
+
+    @Test
+    func pty_fallback_waits_idle_without_scraping_tui_banner_for_structured_harnesses() async throws {
+        let bridge = FallbackTestPTYBridge()
+        bridge.scrollback = """
+        Last login: Mon Dec 14 00:25:44 on ttys019
+            ▄▀▄   Antigravity CLI 1.5.30
+        ────────────────────────────────────────
+        > Auto mode: edits & safe commands auto-approved
+        """
+        bridge.viewport = bridge.scrollback
+
+        let adapter = PTYSemanticFallbackAdapter(harnessKind: .antigravity, ptyBridge: bridge)
+        let state = AgentSessionState(harnessKind: .antigravity, mode: .companionPTYFallback, workingDirectory: "/tmp/repo")
+        let collector = Task {
+            for await event in adapter.events {
+                state.applyEvent(event)
+            }
+        }
+
+        try await adapter.start(configuration: AgentAdapterStartConfig(workingDirectory: "/tmp/repo"))
+        try? await Task.sleep(for: .milliseconds(60))
+
+        // Structured harnesses must NOT scrape raw TUI splash screens into fake turns or lock into `.running`.
+        #expect(state.turns.isEmpty)
+        #expect(state.runState == .idle)
+
+        try await adapter.sendPrompt("Analyze repo", attachments: [])
+        #expect(bridge.sentInputs.last == "Analyze repo\r")
 
         await adapter.stop()
         collector.cancel()

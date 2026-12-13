@@ -115,17 +115,20 @@ struct AgentTurnStartPayload: Hashable {
     var userText: String
     var attachments: [AgentAttachment]
     var timestamp: Date
+    var isStreaming: Bool
 
     init(
         turnID: String = UUID().uuidString,
         userText: String,
         attachments: [AgentAttachment] = [],
-        timestamp: Date = Date()
+        timestamp: Date = Date(),
+        isStreaming: Bool = true
     ) {
         self.turnID = turnID
         self.userText = userText
         self.attachments = attachments
         self.timestamp = timestamp
+        self.isStreaming = isStreaming
     }
 }
 

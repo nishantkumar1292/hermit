@@ -1327,20 +1327,48 @@ enum CodexSessionDiscovery {
         createdAfter: Date? = nil
     ) -> DiscoveredThread? {
         let sessionsRoot = (codexHome as NSString).appendingPathComponent("sessions")
-        guard let enumerator = FileManager.default.enumerator(atPath: sessionsRoot) else { return nil }
+        let fileManager = FileManager.default
         let cutoff = createdAfter?.addingTimeInterval(-15)
         var candidates: [(path: String, mtime: Date)] = []
-        while let relative = enumerator.nextObject() as? String {
-            guard relative.hasSuffix(".jsonl"), (relative as NSString).lastPathComponent.hasPrefix("rollout-") else { continue }
-            let fullPath = (sessionsRoot as NSString).appendingPathComponent(relative)
-            if let attrs = try? FileManager.default.attributesOfItem(atPath: fullPath),
-               let mtime = attrs[.modificationDate] as? Date
-            {
-                if let cutoff {
-                    let created = (attrs[.creationDate] as? Date) ?? mtime
-                    if created < cutoff { continue }
+
+        if let cutoff {
+            // Fast path: inspect only recent YYYY/MM/DD buckets around the launch time.
+            var searchDirs: [String] = []
+            let calendar = Calendar(identifier: .gregorian)
+            for offsetDays in -1 ... 1 {
+                if let day = calendar.date(byAdding: .day, value: offsetDays, to: Date()) {
+                    let comps = calendar.dateComponents([.year, .month, .day], from: day)
+                    if let y = comps.year, let m = comps.month, let d = comps.day {
+                        let bucket = String(format: "%@/%04d/%02d/%02d", sessionsRoot, y, m, d)
+                        if fileManager.fileExists(atPath: bucket), !searchDirs.contains(bucket) {
+                            searchDirs.append(bucket)
+                        }
+                    }
                 }
-                candidates.append((fullPath, mtime))
+            }
+            for dir in searchDirs {
+                guard let names = try? fileManager.contentsOfDirectory(atPath: dir) else { continue }
+                for name in names where name.hasPrefix("rollout-") && name.hasSuffix(".jsonl") {
+                    let fullPath = (dir as NSString).appendingPathComponent(name)
+                    if let attrs = try? fileManager.attributesOfItem(atPath: fullPath),
+                       let mtime = attrs[.modificationDate] as? Date
+                    {
+                        let created = (attrs[.creationDate] as? Date) ?? mtime
+                        if created >= cutoff {
+                            candidates.append((fullPath, mtime))
+                        }
+                    }
+                }
+            }
+        } else if let enumerator = fileManager.enumerator(atPath: sessionsRoot) {
+            while let relative = enumerator.nextObject() as? String {
+                guard relative.hasSuffix(".jsonl"), (relative as NSString).lastPathComponent.hasPrefix("rollout-") else { continue }
+                let fullPath = (sessionsRoot as NSString).appendingPathComponent(relative)
+                if let attrs = try? fileManager.attributesOfItem(atPath: fullPath),
+                   let mtime = attrs[.modificationDate] as? Date
+                {
+                    candidates.append((fullPath, mtime))
+                }
             }
         }
         candidates.sort { $0.mtime > $1.mtime }

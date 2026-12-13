@@ -36,12 +36,19 @@ enum PTYSemanticExtractor {
             if let prompt = parseUserPromptLine(line) {
                 flushCurrent()
                 currentPrompt = prompt
+            } else if currentPrompt == nil, turns.isEmpty, responseLines.isEmpty, isShellLoginLine(line) {
+                continue
             } else {
                 responseLines.append(line)
             }
         }
         flushCurrent()
         return turns
+    }
+
+    private static func isShellLoginLine(_ line: String) -> Bool {
+        let trimmed = line.trimmingCharacters(in: .whitespaces)
+        return trimmed.hasPrefix("Last login:")
     }
 
     private static func parseUserPromptLine(_ line: String) -> String? {
@@ -85,12 +92,20 @@ final class PTYSemanticFallbackAdapter: AgentAdapter {
     private weak var ptyBridge: (any PTYBridgeTransport)?
     private let promptDetector: InteractivePromptDetector
     private var pollTask: Task<Void, Never>?
-    private var lastScrollbackHash: Int?
+    private var lastExtractedTurns: [PTYSemanticExtractor.ExtractedTurn] = []
     private var lastViewportText = ""
     private var lastOutputChangedAt = Date()
     private var emittedTurnCount = 0
     private var activePromptID: String?
     private var dismissedPromptIDs: Set<String> = []
+    private var isAwaitingResponse = false
+
+    /// Structured harnesses (`codex`, `claude`, `antigravity`) write authoritative JSONL transcripts
+    /// once the first turn begins; scraping their idle TUI welcome screen into Markdown turns produces
+    /// garbled ASCII art and fake running state, so wait cleanly in idle mode until JSONL appears.
+    private var shouldScrapeScrollback: Bool {
+        !harnessKind.supportsCompanionJSONL
+    }
 
     init(
         harnessKind: AgentHarnessKind = .genericPTY,
@@ -107,6 +122,7 @@ final class PTYSemanticFallbackAdapter: AgentAdapter {
 
     func start(configuration _: AgentAdapterStartConfig) async throws {
         continuation.yield(.sessionMetadata(AgentSessionMetadataUpdate(connectionMode: .companionPTYFallback)))
+        continuation.yield(.runStateChanged(.idle))
         pollOnce()
 
         pollTask?.cancel()
@@ -123,12 +139,12 @@ final class PTYSemanticFallbackAdapter: AgentAdapter {
     func pollOnce(now: Date = Date()) {
         guard let bridge = ptyBridge else { return }
 
-        if let scrollback = bridge.readScrollbackSnapshot() {
-            let hash = scrollback.hashValue
-            if hash != lastScrollbackHash {
-                lastScrollbackHash = hash
+        if shouldScrapeScrollback, let scrollback = bridge.readScrollbackSnapshot() {
+            let extracted = PTYSemanticExtractor.extractTurns(fromScrollback: scrollback)
+            if extracted != lastExtractedTurns {
+                lastExtractedTurns = extracted
                 lastOutputChangedAt = now
-                emitExtractedTurns(from: scrollback, timestamp: now)
+                emitExtractedTurns(extracted, timestamp: now)
             }
         }
 
@@ -138,12 +154,18 @@ final class PTYSemanticFallbackAdapter: AgentAdapter {
             lastOutputChangedAt = now
         }
 
+        let quietSeconds = max(0, now.timeIntervalSince(lastOutputChangedAt))
+        if shouldScrapeScrollback, isAwaitingResponse, quietSeconds >= 1.5 {
+            isAwaitingResponse = false
+            continuation.yield(.runStateChanged(.idle))
+        }
+
         let isIdleShell = bridge.foregroundCommand() == nil
         let observation = PTYObservation(
             viewportText: viewport,
             isRawMode: bridge.isRawMode(),
             isReadingPassword: bridge.isReadingPassword(),
-            secondsSinceLastOutput: max(0, now.timeIntervalSince(lastOutputChangedAt)),
+            secondsSinceLastOutput: quietSeconds,
             hasStructuredPendingPrompt: false,
             isKnownIdleShell: isIdleShell
         )
@@ -168,11 +190,15 @@ final class PTYSemanticFallbackAdapter: AgentAdapter {
         }
         let payload = text.hasSuffix("\n") ? text : "\(text)\r"
         bridge.sendInput(payload)
+        isAwaitingResponse = true
+        lastOutputChangedAt = Date()
         continuation.yield(.runStateChanged(.running))
     }
 
     func interrupt() async throws {
+        isAwaitingResponse = false
         ptyBridge?.sendInterrupt()
+        continuation.yield(.runStateChanged(.idle))
     }
 
     func respond(to response: AgentPromptResponse) async throws {
@@ -191,8 +217,7 @@ final class PTYSemanticFallbackAdapter: AgentAdapter {
 
     // MARK: - Private helpers
 
-    private func emitExtractedTurns(from scrollback: String, timestamp: Date) {
-        let extracted = PTYSemanticExtractor.extractTurns(fromScrollback: scrollback)
+    private func emitExtractedTurns(_ extracted: [PTYSemanticExtractor.ExtractedTurn], timestamp: Date) {
         guard !extracted.isEmpty else { return }
 
         for (index, item) in extracted.enumerated() {
@@ -202,7 +227,8 @@ final class PTYSemanticFallbackAdapter: AgentAdapter {
                 continuation.yield(.turnStarted(AgentTurnStartPayload(
                     turnID: turnID,
                     userText: item.userPrompt,
-                    timestamp: timestamp
+                    timestamp: timestamp,
+                    isStreaming: false
                 )))
                 emittedTurnCount = index + 1
             }

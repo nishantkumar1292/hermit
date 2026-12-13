@@ -136,7 +136,10 @@ struct AgentHeaderBar: View {
             .background(MactermTheme.failure.opacity(0.14), in: Capsule())
         case .idle:
             if activeSession.mode != .nativeProtocol {
-                Text(AgentDesignTokens.localizedConnectionMode(activeSession.mode))
+                let badgeMode: AgentConnectionMode = activeSession.harnessKind.supportsCompanionJSONL
+                    ? .companionJSONL
+                    : activeSession.mode
+                Text(AgentDesignTokens.localizedConnectionMode(badgeMode))
                     .font(.system(size: 10.5, weight: .medium))
                     .foregroundStyle(MactermTheme.fgDim)
                     .padding(.horizontal, 6)

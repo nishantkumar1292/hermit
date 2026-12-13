@@ -739,7 +739,7 @@ final class AgentSessionState: Identifiable {
                 userText: payload.userText,
                 attachments: payload.attachments,
                 timestamp: payload.timestamp,
-                isStreaming: true
+                isStreaming: payload.isStreaming
             )
 
         case let .markdownDelta(payload):

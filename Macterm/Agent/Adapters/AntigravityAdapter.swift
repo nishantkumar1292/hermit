@@ -411,9 +411,35 @@ enum AntigravityBrainDiscovery {
             )
         }
 
-        // Fallback: scan root brain folders, excluding child subagents and swarm workers.
+        // Fallback: filter brain folders by `cutoff` BEFORE reading any subagent JSON or transcript bytes
+        // so polling an idle Antigravity pane never scans hundreds of older conversations.
         guard let entries = try? fileManager.contentsOfDirectory(atPath: brainRoot) else { return nil }
-        let childIDs = collectChildConversationIDs(brainRoot: brainRoot, entries: entries, fileManager: fileManager)
+
+        struct RawCandidate {
+            let convID: String
+            let brainDir: String
+            let transcript: String
+            let mtime: Date
+        }
+
+        var recentEntries: [RawCandidate] = []
+        for entry in entries where !entry.hasPrefix(".") {
+            let brainDir = (brainRoot as NSString).appendingPathComponent(entry)
+            let transcript = transcriptPath(forBrainDirectory: brainDir)
+            guard let attrs = try? fileManager.attributesOfItem(atPath: transcript),
+                  let mtime = attrs[.modificationDate] as? Date
+            else { continue }
+            if let cutoff {
+                let created = (attrs[.creationDate] as? Date) ?? mtime
+                if created < cutoff { continue }
+            }
+            recentEntries.append(RawCandidate(convID: entry, brainDir: brainDir, transcript: transcript, mtime: mtime))
+        }
+        guard !recentEntries.isEmpty else { return nil }
+
+        // Only collect child IDs from candidate folders (or all folders when unfiltered) so we exclude workers/subagents.
+        let childScanEntries = cutoff == nil ? entries : recentEntries.map(\.convID)
+        let childIDs = collectChildConversationIDs(brainRoot: brainRoot, entries: childScanEntries, fileManager: fileManager)
 
         struct TranscriptCandidate {
             let convID: String
@@ -425,26 +451,17 @@ enum AntigravityBrainDiscovery {
         }
 
         var candidates: [TranscriptCandidate] = []
-        for entry in entries where !entry.hasPrefix(".") && !childIDs.contains(entry) {
-            let brainDir = (brainRoot as NSString).appendingPathComponent(entry)
-            let transcript = transcriptPath(forBrainDirectory: brainDir)
-            guard let attrs = try? fileManager.attributesOfItem(atPath: transcript),
-                  let mtime = attrs[.modificationDate] as? Date
-            else { continue }
-            if let cutoff {
-                let created = (attrs[.creationDate] as? Date) ?? mtime
-                if created < cutoff { continue }
-            }
-            let planPath = (brainDir as NSString).appendingPathComponent(".system_generated/swarm/plan.json")
+        for item in recentEntries where !childIDs.contains(item.convID) {
+            let planPath = (item.brainDir as NSString).appendingPathComponent(".system_generated/swarm/plan.json")
             let hasSwarm = fileManager.fileExists(atPath: planPath)
-            let matchesCWD = !normalizedCWD.isEmpty && transcriptMentionsCWD(transcript, cwd: normalizedCWD)
+            let matchesCWD = !normalizedCWD.isEmpty && transcriptMentionsCWD(item.transcript, cwd: normalizedCWD)
             candidates.append(TranscriptCandidate(
-                convID: entry,
-                brainDir: brainDir,
-                transcript: transcript,
+                convID: item.convID,
+                brainDir: item.brainDir,
+                transcript: item.transcript,
                 matchesCWD: matchesCWD,
                 hasSwarm: hasSwarm,
-                mtime: mtime
+                mtime: item.mtime
             ))
         }
 
