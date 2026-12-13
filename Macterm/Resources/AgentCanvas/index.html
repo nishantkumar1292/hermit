@@ -1,0 +1,44 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self' file: hermit-media:; img-src 'self' file: hermit-media: data: blob: https: http:; media-src 'self' hermit-media: blob: data:; style-src 'self' 'unsafe-inline'; script-src 'self'; font-src 'self' data:; frame-src 'self' hermit-widget: about: data: blob:; child-src 'self' hermit-widget: about: data: blob:; connect-src 'none'; object-src 'none'; base-uri 'self';">
+  <title>Hermit Agent Canvas</title>
+  <link rel="stylesheet" href="vendor/katex/katex.min.css">
+  <link rel="stylesheet" href="canvas.css">
+  <script defer src="vendor/marked.min.js"></script>
+  <script defer src="vendor/katex/katex.min.js"></script>
+  <script defer src="vendor/highlight.min.js"></script>
+  <script defer src="canvas.js"></script>
+</head>
+<body>
+  <div id="canvas-scroll" class="canvas-scroll" tabindex="-1">
+    <main id="canvas-measure" class="canvas-measure">
+      <section id="swarm-banner" class="swarm-banner hidden" aria-label="Swarm status"></section>
+      <section id="skills-bar" class="skills-bar hidden" aria-label="Recommended skills"></section>
+      <section id="active-plan-host" class="active-plan-host hidden" aria-label="Active plan"></section>
+      <div id="timeline" class="timeline" role="log" aria-live="polite"></div>
+      <div id="empty-state" class="empty-state">
+        <div class="empty-mark" aria-hidden="true"></div>
+        <p class="empty-title">Ready for your prompt</p>
+        <p class="empty-subtitle">Markdown, math, diagrams, diffs, HTML widgets, and media render natively here.</p>
+      </div>
+    </main>
+  </div>
+
+  <div id="lightbox" class="lightbox hidden" role="dialog" aria-modal="true" aria-label="Media preview">
+    <div class="lightbox-toolbar">
+      <span id="lightbox-title" class="lightbox-title"></span>
+      <div class="lightbox-actions">
+        <button id="lightbox-zoom-out" class="lightbox-btn" type="button" title="Zoom out">−</button>
+        <button id="lightbox-zoom-reset" class="lightbox-btn" type="button" title="Reset zoom">100%</button>
+        <button id="lightbox-zoom-in" class="lightbox-btn" type="button" title="Zoom in">+</button>
+        <button id="lightbox-quicklook" class="lightbox-btn hidden" type="button" title="Open in QuickLook">QuickLook</button>
+        <button id="lightbox-close" class="lightbox-btn lightbox-close" type="button" title="Close (Esc)">✕</button>
+      </div>
+    </div>
+    <div id="lightbox-stage" class="lightbox-stage"></div>
+  </div>
+</body>
+</html>
