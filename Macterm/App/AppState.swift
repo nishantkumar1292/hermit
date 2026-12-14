@@ -1104,7 +1104,7 @@ final class AppState {
     /// which runs on every project switch — each save is a synchronous JSON
     /// encode and atomic file write on the main thread. Quit does not depend
     /// on this: `persistForTermination` saves synchronously.
-    private func persistWindows() {
+    func persistWindows() {
         guard hasRestoredSelection else { return }
         windowPersistTask?.cancel()
         windowPersistTask = Task { @MainActor [weak self] in
@@ -1180,6 +1180,28 @@ final class AppState {
     /// surfaces (and thus never spawn shells) inside the test host.
     @ObservationIgnored
     var incubatePane: (Pane) -> Void = { SurfaceIncubator.shared.warm($0) }
+
+    /// Bookkeeping for zero-config coding-agent session tracking
+    /// (`AppState+AgentResume`).
+    @ObservationIgnored
+    var agentResumeTracker = AgentResumeTracker()
+
+    /// Injectable probe seam for zero-config coding-agent session discovery.
+    /// Under the unit-test host (`ZmxBypass.unitTestHost`), returns nil so
+    /// tests never read the developer's `~/.claude`, `~/.codex` or
+    /// `~/.gemini/antigravity-cli` directories.
+    @ObservationIgnored
+    var discoverAgentSession: @Sendable (AgentSessionProbeRequest) -> AgentSessionDiscovery.Match? = { request in
+        guard ZmxClient.liveBypass != .unitTestHost else { return nil }
+        return AgentSessionDiscovery.discoverLive(
+            kind: request.kind,
+            foregroundPID: request.foregroundPID,
+            workingDirectory: request.workingDirectory,
+            claimedSessionIDs: request.claimedSessionIDs,
+            exactOnly: request.exactOnly
+        )
+    }
+
     /// The one dialog awaiting the user — a staged confirmation or a notice.
     /// Set through `present`, cleared through `confirmPendingDialog` /
     /// `dismissPendingDialog` (see `AppState+Dialogs`); presented by the one
@@ -1752,6 +1774,9 @@ final class AppState {
         // tracks what the tab is actually doing — not just what it did at pin
         // time. Cheap in steady state: a name compare per pinned pane.
         notePinnedForegroundChangesIfNeeded()
+        // Keep local coding-agent panes bound to their resumable session IDs
+        // so a Mac restart can resume them lazily without leaving empty shells.
+        refreshResumableAgentSessions()
     }
 
     private func recordProjectVisit(_ projectID: UUID) {
@@ -1854,7 +1879,7 @@ final class AppState {
         } else {
             restoredQuickTerminal = nil
         }
-        restoreQuickTerminal(restoredQuickTerminal)
+        restoreQuickTerminal(restoredQuickTerminal, aliveLocalSessions: aliveLocalSessions)
         prunedEmptyProjectIDs = prunedEmpty
         didPruneDeadSessionsAtLaunch = prunedAny
         if prunedAny {
@@ -2082,11 +2107,13 @@ final class AppState {
 
     /// Panes whose shells should be eagerly started: every pane in every tab
     /// except the active tab (SwiftUI starts the active tab's panes when it
-    /// renders them). Pure, so it's unit-testable without surfaces.
+    /// renders them) and panes waiting to lazily resume a coding-agent session
+    /// after a Mac restart. Pure, so it's unit-testable without surfaces.
     static func panesToWarm(in workspace: Workspace) -> [Pane] {
         workspace.tabs
             .filter { $0.id != workspace.activeTabID }
             .flatMap { $0.splitRoot.allPanes() }
+            .filter { !$0.isPendingAgentResume }
     }
 
     // MARK: - Remote reconnect (#281)

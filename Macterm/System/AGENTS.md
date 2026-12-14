@@ -3,7 +3,8 @@
 This file loads when you work in `Macterm/System/`. The root `AGENTS.md` has the build, the architecture and the conventions.
 
 - `Macterm/System/`
-  - `ProcessInspector` (foreground pid → `runningCommand`, `runningShell` and `runningProcessName`).
+  - `ProcessInspector` (foreground pid → `runningCommand`, `runningShell`, `runningProcessName`, `relatedPIDs`, and `openFilePaths`).
+  - `AgentSessionDiscovery` and `SQLiteReadOnlyStore` (zero-config discovery of local Claude Code, Codex, and Antigravity session IDs for lazy resume across Mac restarts).
   - `ZmxClient`, `ZmxForegroundResolver`.
   - `RemoteSpawn`, `RemoteReconnectPolicy`, `RemoteTerminfo`.
   - `SSHWrapper` (shared with the CLI target).

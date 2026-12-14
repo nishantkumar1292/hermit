@@ -542,6 +542,7 @@ extension AppState {
     /// (the moment the recipe is about to matter), persist the snapshot, and
     /// rewrite the file.
     func persistForTermination() {
+        refreshResumableAgentSessionsForTermination()
         refreshPinnedDeclarationsFromLiveTabs()
         refreshDesktopWidgetRecipes()
         saveWorkspaces()
