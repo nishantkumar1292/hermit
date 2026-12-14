@@ -37,6 +37,13 @@ struct ZmxClient {
     /// when none of them runs after it. False on the unit-test host, which
     /// tries nothing.
     var endV1Sessions: @Sendable (_ names: [String]) async -> Bool
+    /// Opens an unattached pane channel on the local server (`LocalSessions`)
+    /// to observe session messages such as OSC 7501 `program_status`, or nil
+    /// when unavailable.
+    var openChannel: @Sendable (_ sessionID: String) async -> PaneChannel? = { _ in nil }
+    /// Opens an unattached pane channel on an already-connected remote host
+    /// (`RemoteHosts`), or nil when no v2 link is open.
+    var openRemoteChannel: @Sendable (_ remote: ProjectPath, _ sessionID: String) async -> PaneChannel? = { _, _ in nil }
 }
 
 extension ZmxClient {
@@ -86,6 +93,15 @@ extension ZmxClient {
                 // The unit-test host ends nothing: its names are not v1's.
                 guard resolveExecutable() != nil else { return false }
                 return await V1Sessions.end(names: Set(names), socketDir: ZmxSocketBudget.v1SocketDir())
+            },
+            openChannel: { sessionID in
+                guard resolveExecutable() != nil else { return nil }
+                return await LocalSessions.shared.openChannel(sessionID)
+            },
+            openRemoteChannel: { remote, sessionID in
+                guard case let .remote(user, host, _) = remote else { return nil }
+                let destination = RemoteSpawn.destination(user: user, host: host)
+                return await RemoteHosts.shared.openChannel(session: sessionID, destination: destination)
             }
         )
     }()

@@ -149,23 +149,27 @@ final class Pane: Identifiable {
         }
     }
 
-    /// Claude Code in this pane waits for an answer: a permission prompt or a
-    /// question (AskUserQuestion). The status column of the tab shows Needs
-    /// You (`TabStatus.needsYou`), above every other state.
+    /// A coding agent in this pane waits for an answer: a Claude Code desktop
+    /// notification (`ClaudeCodeNotice`) or an OSC 7501 `blocked` record
+    /// (`applyProgramStatus`). The status column of the tab shows Needs You
+    /// (`TabStatus.needsYou`), above every other state.
     ///
     /// Independent of `executionState`, never a fourth state of it: the
     /// tracker's guards compare against `.done`, and the CLI's `state` must
     /// not change. Live only, never persisted.
     ///
-    /// Set only by `noteDesktopNotification(body:)`. It stays until the answer
-    /// goes in, so looking at the tab, selecting it or clicking the pane does
-    /// not clear it: a click is not an answer, and the question is still on
-    /// the screen. These clear it: a new run (`executionState` becomes
-    /// `.running`, which Claude's OSC 9;4 progress does when the user
-    /// answers), input that reaches the pty (`clearAwaitingInput`, from
-    /// `GhosttyTerminalNSView.onInputSent`), Claude leaving the foreground
-    /// (`agentIcon`), and `destroySurface`.
-    private(set) var awaitingInput = false
+    /// Looking at the tab, selecting it or clicking the pane does not clear it:
+    /// a click is not an answer, and the question is still on the screen.
+    /// The notification flag clears on a new run, pty input (`onInputSent`),
+    /// Claude leaving the foreground, or `destroySurface`. The OSC 7501 flag
+    /// clears when the program leaves `blocked`, the shell returns to a prompt,
+    /// the remote link stops, or `destroySurface`.
+    private var notificationAwaitingInput = false
+    private var programAwaitingInput = false
+
+    var awaitingInput: Bool {
+        notificationAwaitingInput || programAwaitingInput
+    }
 
     /// Read a desktop notification for an open question of Claude Code
     /// (`ClaudeCodeNotice`). Sets `awaitingInput` only when the body asks for
@@ -175,16 +179,18 @@ final class Pane: Identifiable {
     /// notification that comes before the next poll still sees Claude.
     func noteDesktopNotification(body: String) {
         guard !isMirror, agentIcon == .claude, ClaudeCodeNotice.asksForAnswer(body: body) else { return }
-        awaitingInput = true
+        notificationAwaitingInput = true
     }
 
     /// Input went to the pty: a typed key, a paste, `pane run`, `pane key`.
-    /// That is the answer, so the open question goes. A click or a scroll is
-    /// not input and does not come here (see `awaitingInput`).
+    /// That is the answer for a Claude Code desktop-notification prompt, so the
+    /// notification flag goes. OSC 7501 `blocked` records stay until the
+    /// program itself reports that it is no longer blocked, because arrow keys
+    /// or typed characters inside a prompt modal are not yet a finished answer.
     func clearAwaitingInput() {
         // Only on a change: an @Observable write invalidates its readers even
         // when the value stays, and this runs on every key.
-        if awaitingInput { awaitingInput = false }
+        if notificationAwaitingInput { notificationAwaitingInput = false }
     }
 
     /// The foreground pid `agentIcon` was computed for.
@@ -405,6 +411,7 @@ final class Pane: Identifiable {
     func remoteLinkDidStop() {
         isReceivingRemoteSnapshot = false
         showsRemoteLinkMessage = false
+        clearProgramStatus()
     }
 
     @ObservationIgnored
@@ -528,6 +535,9 @@ final class Pane: Identifiable {
             programTitle = nil
             programTitlePID = nil
         }
+        if foregroundIsShell, programAwaitingInput {
+            programAwaitingInput = false
+        }
         applyForegroundExecutionState(
             name: name,
             foregroundPID: foregroundPID,
@@ -570,7 +580,36 @@ final class Pane: Identifiable {
     }
 
     func markCommandFinished() {
+        if programAwaitingInput { programAwaitingInput = false }
         executionState = executionTracker.markCommandFinished(currentState: executionState)
+        cancelActivityQuietPollIfNeeded()
+    }
+
+    /// Apply OSC 7501 program status records from the pane's v2 session
+    /// (`ProgramStatusMonitor`). Returns true when the update ended a run so
+    /// the caller can acknowledge completion if the user is looking at the tab.
+    @discardableResult
+    func applyProgramStatus(_ records: [MactermProtocol.ProgramRecord]) -> Bool {
+        guard !isMirror else { return false }
+        let summary = TerminalProgramStatusSummary(records: records)
+        if programAwaitingInput != summary.awaitingInput {
+            programAwaitingInput = summary.awaitingInput
+        }
+        let update = executionTracker.applyProgramStatus(
+            summary.execution,
+            currentState: executionState
+        )
+        if update.failed, update.state == .done { completionFailed = true }
+        executionState = update.state
+        cancelActivityQuietPollIfNeeded()
+        return update.runEnded
+    }
+
+    /// Clear OSC 7501 program status ownership and any blocked flag when the
+    /// surface is torn down or a remote connection drops.
+    func clearProgramStatus() {
+        if programAwaitingInput { programAwaitingInput = false }
+        executionState = executionTracker.clearProgramStatus(currentState: executionState)
         cancelActivityQuietPollIfNeeded()
     }
 
@@ -603,7 +642,7 @@ final class Pane: Identifiable {
     /// wakes the poll synchronously and the poll can save the workspace (or
     /// acknowledge the pane) on the spot — it has to see how the run ended.
     func markProgressFinished(failed: Bool = false) {
-        let next = executionTracker.markProgressFinished(currentState: executionState)
+        let next = executionTracker.markProgressFinished(failed: failed, currentState: executionState)
         if failed, next == .done { completionFailed = true }
         executionState = next
         cancelActivityQuietPollIfNeeded()
@@ -1121,6 +1160,7 @@ final class Pane: Identifiable {
         // The program that asked is gone with the surface. Before the guard
         // for the same reason as the bell.
         clearAwaitingInput()
+        clearProgramStatus()
         cancelHeldTitle()
         pendingResumeGraceUntil = nil
         guard let view = _nsView else { return }
