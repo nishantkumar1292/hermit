@@ -191,6 +191,7 @@ targets:
       - sdk: MetalKit.framework
       - sdk: QuartzCore.framework
       - sdk: UserNotifications.framework
+      - sdk: libsqlite3.tbd
     postCompileScripts:
       # Copy the session server (built from server/ or downloaded as its
       # prebuilt by setup.sh) into the app bundle at

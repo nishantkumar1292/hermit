@@ -191,6 +191,83 @@ final class Pane: Identifiable {
     @ObservationIgnored
     private var agentIconPID: pid_t?
 
+    /// The resolved foreground pid of the last local process-table sample.
+    var liveForegroundPID: pid_t? {
+        guard !isRemote else { return nil }
+        return agentIconPID
+    }
+
+    /// The local coding-agent conversation currently bound to this pane, or
+    /// restored from the snapshot after a Mac restart.
+    private(set) var resumableAgent: ResumableAgentSession?
+
+    /// True when this local pane's zmx session ended (for example, after a Mac
+    /// restart) and the pane is waiting to run its agent resume command lazily
+    /// the first time the user views it.
+    private(set) var isPendingAgentResume = false
+
+    /// Grace deadline after a lazy-resume shell starts, so the brief shell
+    /// prompt before `initial_input` launches the agent does not clear
+    /// `resumableAgent` or flicker the sidebar title back to the shell name.
+    @ObservationIgnored
+    private var pendingResumeGraceUntil: Date?
+
+    /// Time allowed for the login shell to start the resumed agent CLI after
+    /// lazy surface creation.
+    static let resumeGraceInterval: TimeInterval = 15
+
+    /// True while a lazily resumed pane's shell is still starting its agent.
+    private func isAwaitingResumeStartup(at now: Date = Date()) -> Bool {
+        guard let deadline = pendingResumeGraceUntil else { return false }
+        return now < deadline
+    }
+
+    /// Agent logo for sidebar and tab-switcher display: the live foreground
+    /// agent when one runs, else the saved agent waiting to resume lazily.
+    var displayAgentIcon: AgentIcon? {
+        if let agentIcon { return agentIcon }
+        if isPendingAgentResume || isAwaitingResumeStartup() {
+            return resumableAgent?.kind.agentIcon
+        }
+        return nil
+    }
+
+    /// Restore a dead local pane for lazy agent resume after a Mac restart.
+    func restorePendingAgentResume(_ session: ResumableAgentSession) {
+        resumableAgent = session
+        isPendingAgentResume = true
+        pendingResumeGraceUntil = nil
+    }
+
+    /// Restore a known resumable agent on a pane whose session kept running
+    /// across an app quit, so another quit or restart still knows its ID.
+    func restoreKnownResumableAgent(_ session: ResumableAgentSession) {
+        resumableAgent = session
+        isPendingAgentResume = false
+        pendingResumeGraceUntil = nil
+    }
+
+    /// Update the pane's bound resumable agent session. Returns true when the
+    /// persisted value changed.
+    @discardableResult
+    func updateResumableAgent(_ session: ResumableAgentSession?) -> Bool {
+        guard resumableAgent != session else { return false }
+        resumableAgent = session
+        return true
+    }
+
+    /// Consume the lazy-resume command once when the surface is first built.
+    /// Exposed internally so tests can verify one-shot consumption and the
+    /// startup grace window without spawning libghostty.
+    func consumePendingAgentResumeCommand(at now: Date = Date()) -> String? {
+        guard !hasBuiltSurface, isPendingAgentResume, let resumeCommand = resumableAgent?.resumeCommand else {
+            return nil
+        }
+        isPendingAgentResume = false
+        pendingResumeGraceUntil = now.addingTimeInterval(Self.resumeGraceInterval)
+        return resumeCommand
+    }
+
     let searchState = TerminalSearchState()
     /// What the copy-mode pill of the pane says (`Copy Mode`, `Select Mode`),
     /// nil while the mode is off. The view's `CopyModeController` owns the
@@ -442,6 +519,10 @@ final class Pane: Identifiable {
                 let icon = foregroundPID == nil ? nil : AgentIcon.match(comm: name, argv: argv)
                 if icon != agentIcon { agentIcon = icon }
             }
+            reconcileResumableAgent(
+                foregroundPID: foregroundPID,
+                foregroundIsShell: foregroundIsShell || ProcessInspector.isShellProcessName(name)
+            )
         }
         if programTitle != nil, programTitlePID != foregroundPID {
             programTitle = nil
@@ -453,6 +534,34 @@ final class Pane: Identifiable {
             foregroundIsShell: foregroundIsShell,
             terminalInputIsRaw: terminalInputIsRaw
         )
+    }
+
+    /// Keep `resumableAgent` aligned with the live foreground process. Never
+    /// clears while a pane is still parked (`isPendingAgentResume`), while the
+    /// foreground pid is unresolved (nil), or during the short shell startup
+    /// grace window after a lazy resume starts.
+    func reconcileResumableAgent(
+        foregroundPID: pid_t?,
+        foregroundIsShell: Bool,
+        now: Date = Date()
+    ) {
+        guard !isRemote, !isPendingAgentResume, foregroundPID != nil else { return }
+        if let kind = ResumableAgentKind(agentIcon: agentIcon) {
+            pendingResumeGraceUntil = nil
+            if let current = resumableAgent, current.kind != kind {
+                resumableAgent = nil
+            }
+            return
+        }
+        if let deadline = pendingResumeGraceUntil {
+            if foregroundIsShell, now < deadline {
+                return
+            }
+            pendingResumeGraceUntil = nil
+        }
+        if resumableAgent != nil {
+            resumableAgent = nil
+        }
     }
 
     func markCommandRunning() {
@@ -889,11 +998,18 @@ final class Pane: Identifiable {
         mergedEnv[ControlProtocol.sessionEnvVar] = sessionName
         // A palette action's command is first-spawn input like `command`.
         if hasBuiltSurface { mergedEnv[CustomPaletteScript.commandVariable] = nil }
+        let initialCommand: String? = if hasBuiltSurface {
+            nil
+        } else if let resumeCommand = consumePendingAgentResumeCommand() {
+            resumeCommand
+        } else {
+            command
+        }
         let view = GhosttyTerminalNSView(
             paneID: id,
             workingDirectory: projectPath,
             sessionName: sessionName,
-            command: hasBuiltSurface ? nil : command,
+            command: initialCommand,
             shell: shell,
             env: mergedEnv,
             remoteSpec: remoteSpec,
@@ -1006,6 +1122,7 @@ final class Pane: Identifiable {
         // for the same reason as the bell.
         clearAwaitingInput()
         cancelHeldTitle()
+        pendingResumeGraceUntil = nil
         guard let view = _nsView else { return }
         // Null callbacks before destroy so any in-flight ghostty events
         // triggered by destroySurface() itself can't re-enter.
@@ -1098,9 +1215,14 @@ final class Pane: Identifiable {
     }
 
     /// What the tab/sidebar shows for this pane: a program-reported OSC title
-    /// when one is live (see `programTitle`), else the process name.
+    /// when one is live (see `programTitle`), else the saved title of an agent
+    /// waiting to resume lazily, else the process name.
     var displayTitle: String {
         if let title = programTitle, !title.isEmpty { return title }
+        if isPendingAgentResume || isAwaitingResumeStartup(), let agent = resumableAgent {
+            if let title = agent.title, !title.isEmpty { return title }
+            return agent.kind.defaultDisplayName
+        }
         return processTitle
     }
 

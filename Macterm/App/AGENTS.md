@@ -333,7 +333,7 @@ When you right-click the Dock tile, you see **New Window**, **New Tab**, **New P
 - `Macterm/App/`
   - `PaletteHotkeys`: the chords of extensions, by palette id under `macterm.hotkey.palette.<id>`. The `.passthrough` and `.global` flags are beside them. A Carbon id for each process starts at `carbonIDBase`. It gives one answer to `MainAppResponder`, `PaletteResponder` and `isAppShortcut`. A row under Extensions in Keymaps has the key `palette:<id>`.
   - `HotkeyBinding`: an action or a palette. `GlobalHotkeys` registers it, and `KeybindPassthrough` gates it. The chord of a palette therefore gets Global and Pass to TUI in the same way as the chord of an action.
-  - `AppState` (with `AppState+PinnedTabs`, `AppState+FirstRun`, `AppState+QuickTerminal` and `AppState+DesktopWidgets`).
+  - `AppState` (with `AppState+PinnedTabs`, `AppState+FirstRun`, `AppState+QuickTerminal`, `AppState+DesktopWidgets` and `AppState+AgentResume`).
   - `WindowState`.
   - `Preferences`.
   - `Hotkeys`, `KeyRouter`, `Responders` and `KeybindPassthrough`.

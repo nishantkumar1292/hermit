@@ -48,9 +48,9 @@ extension AppState {
     /// with; a snapshot arriving after the panel has already been shown this
     /// run is declined by the state itself, which logs here so a session that
     /// then goes unclaimed can be traced.
-    func restoreQuickTerminal(_ snapshot: TabSnapshot?) {
+    func restoreQuickTerminal(_ snapshot: TabSnapshot?, aliveLocalSessions: Set<String>? = nil) {
         guard let snapshot else { return }
-        if !quickTerminal.restore(from: snapshot) {
+        if !quickTerminal.restore(from: snapshot, aliveLocalSessions: aliveLocalSessions) {
             logger.info("quick terminal already shown before restore; keeping its live tab")
         }
     }

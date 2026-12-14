@@ -3101,6 +3101,138 @@ struct AppStateTests {
         #expect(reader.workspaces[project.id]?.tabs.isEmpty == true)
         #expect(await ended.names.contains(session))
     }
+
+    @Test
+    func dead_agent_tabs_stay_expanded_and_skip_background_warming_for_lazy_resume() throws {
+        let dir = FileManager.default.temporaryDirectory
+            .appendingPathComponent("macterm-agent-lazy-\(UUID().uuidString)")
+        try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: dir) }
+        let storeURL = dir.appendingPathComponent("workspaces.json")
+        let files = makeProjectFileStore()
+        let project = Project(name: "hermit", path: dir.path, sortOrder: 0)
+
+        let writer = AppState(
+            workspaceStore: WorkspaceStore(fileURL: storeURL),
+            projectFiles: files,
+            quickTerminal: QuickTerminalSplitState()
+        )
+        writer.incubatePane = { _ in }
+        writer.selectProject(project)
+        let firstPane = try #require(writer.workspaces[project.id]?.tabs.first?.focusedPane)
+        firstPane.updateResumableAgent(ResumableAgentSession(kind: .claude, sessionID: "claude-tab-1"))
+
+        let secondTab = try #require(writer.workspaces[project.id]?.createTab(projectPath: dir.path, focus: false))
+        secondTab.focusedPane?.updateResumableAgent(ResumableAgentSession(kind: .codex, sessionID: "codex-tab-2"))
+
+        // A third plain-shell tab with no agent should close after restart.
+        _ = writer.workspaces[project.id]?.createTab(projectPath: dir.path, focus: false)
+
+        let win = WindowState()
+        writer.registerWindow(win)
+        writer.noteKeyWindow(win)
+        writer.selectProject(project, in: win)
+        win.expandedProjects = [project.id]
+        writer.saveWorkspaces()
+
+        let reader = AppState(
+            workspaceStore: WorkspaceStore(fileURL: storeURL),
+            projectFiles: files,
+            quickTerminal: QuickTerminalSplitState()
+        )
+        var warmed: [Pane] = []
+        reader.incubatePane = { warmed.append($0) }
+        reader.restoreSelection(projects: [project], aliveLocalSessions: [])
+        let restoredWindow = WindowState()
+        reader.restoreWindows(adopting: restoredWindow)
+
+        let restoredWS = try #require(reader.workspaces[project.id])
+        #expect(restoredWS.tabs.count == 2)
+        #expect(restoredWindow.expandedProjects.contains(project.id))
+        // Neither background agent tab is eagerly warmed off-screen.
+        #expect(warmed.isEmpty)
+        #expect(AppState.panesToWarm(in: restoredWS).isEmpty)
+        #expect(restoredWS.tabs[0].focusedPane?.isPendingAgentResume == true)
+        #expect(restoredWS.tabs[1].focusedPane?.isPendingAgentResume == true)
+    }
+
+    @Test
+    func termination_flush_discovers_agent_sessions_with_sibling_claim_exclusion() throws {
+        let dir = FileManager.default.temporaryDirectory
+            .appendingPathComponent("macterm-agent-term-\(UUID().uuidString)")
+        try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: dir) }
+        let storeURL = dir.appendingPathComponent("workspaces.json")
+        let files = makeProjectFileStore()
+        let project = Project(name: "hermit", path: dir.path, sortOrder: 0)
+
+        let app = AppState(
+            workspaceStore: WorkspaceStore(fileURL: storeURL),
+            projectFiles: files,
+            quickTerminal: QuickTerminalSplitState()
+        )
+        app.incubatePane = { _ in }
+        app.selectProject(project)
+        let firstPane = try #require(app.workspaces[project.id]?.tabs.first?.focusedPane)
+        let secondTab = try #require(app.workspaces[project.id]?.createTab(projectPath: dir.path, focus: false))
+        let secondPane = try #require(secondTab.focusedPane)
+
+        // Simulate two live Antigravity processes in the same project.
+        firstPane.applyForegroundRefresh(name: "agy", foregroundPID: 1001)
+        secondPane.applyForegroundRefresh(name: "agy", foregroundPID: 1002)
+
+        app.discoverAgentSession = { request in
+            let available = ["agy-sess-1", "agy-sess-2"].filter { !request.claimedSessionIDs.contains($0) }
+            guard let picked = available.first else { return nil }
+            return AgentSessionDiscovery.Match(
+                session: ResumableAgentSession(kind: request.kind, sessionID: picked, title: "Chat \(picked)"),
+                isExact: false
+            )
+        }
+
+        app.persistForTermination()
+
+        let bound = Set([firstPane.resumableAgent?.sessionID, secondPane.resumableAgent?.sessionID].compactMap(\.self))
+        #expect(bound == ["agy-sess-1", "agy-sess-2"])
+
+        // Reloading after a simulated reboot preserves both tabs for lazy resume.
+        let reloaded = WorkspaceSerializer.restore(
+            from: WorkspaceStore(fileURL: storeURL).load().workspaces,
+            validIDs: [project.id],
+            aliveLocalSessions: []
+        )
+        let panes = reloaded.first?.tabs.compactMap(\.focusedPane) ?? []
+        #expect(panes.count == 2)
+        let allPending = panes.allSatisfy(\.isPendingAgentResume)
+        #expect(allPending)
+        #expect(Set(panes.compactMap { $0.resumableAgent?.sessionID }) == ["agy-sess-1", "agy-sess-2"])
+    }
+
+    @Test
+    func resume_grace_window_keeps_agent_metadata_during_shell_startup_and_clears_after_exit() {
+        let pane = Pane(projectPath: "/tmp/repo", projectID: UUID())
+        pane.restorePendingAgentResume(ResumableAgentSession(
+            kind: .claude,
+            sessionID: "claude-grace-1",
+            title: "Refactor auth"
+        ))
+
+        let start = Date(timeIntervalSince1970: 1_700_000_000)
+        #expect(pane.consumePendingAgentResumeCommand(at: start) == " claude --resume claude-grace-1")
+        #expect(!pane.isPendingAgentResume)
+
+        // Brief shell startup inside grace window keeps metadata intact.
+        pane.reconcileResumableAgent(foregroundPID: 400, foregroundIsShell: true, now: start.addingTimeInterval(2))
+        #expect(pane.resumableAgent?.sessionID == "claude-grace-1")
+
+        // Agent starts and takes foreground -> clears grace window and stays bound.
+        pane.applyForegroundRefresh(name: "claude", foregroundPID: 401)
+        #expect(pane.resumableAgent?.sessionID == "claude-grace-1")
+
+        // Agent exits back to shell -> clears resumable metadata immediately.
+        pane.applyForegroundRefresh(name: "zsh", foregroundPID: 400, foregroundIsShell: true)
+        #expect(pane.resumableAgent == nil)
+    }
 }
 
 /// Actor recording killed session names across the fire-and-forget kill tasks.

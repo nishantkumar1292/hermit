@@ -733,4 +733,150 @@ struct WorkspaceSerializerSessionIdentityTests {
         )
         #expect(restored.tabs.isEmpty)
     }
+
+    // MARK: - Resumable local coding-agent sessions
+
+    @Test
+    func dead_local_pane_with_resumable_agent_survives_pruning_as_pending_lazy_resume() throws {
+        let projectID = UUID()
+        let agentTab = TerminalTab(projectPath: "/tmp/repo", projectID: projectID)
+        let agentPane = try #require(agentTab.focusedPane)
+        agentPane.updateResumableAgent(ResumableAgentSession(
+            kind: .claude,
+            sessionID: "claude-uuid-1",
+            title: "Investigate crash",
+            extraArguments: ["--dangerously-skip-permissions"]
+        ))
+        // Stale done dot from before reboot must not carry over to a dead resumed pane.
+        agentPane.restoreNeedsAttention()
+
+        let plainTab = TerminalTab(projectPath: "/tmp/repo", projectID: projectID)
+        let ws = Workspace(projectID: projectID, tabs: [agentTab, plainTab], activeTabID: plainTab.id)
+        let snaps = WorkspaceSerializer.snapshot([projectID: ws])
+
+        let restored = try #require(
+            WorkspaceSerializer.restore(from: snaps, validIDs: [projectID], aliveLocalSessions: []).first
+        )
+        #expect(restored.tabs.count == 1)
+        let survivingTab = restored.tabs[0]
+        #expect(survivingTab.id == agentTab.id)
+        #expect(survivingTab.agentIcon == .claude)
+
+        let survivingPane = try #require(survivingTab.focusedPane)
+        #expect(survivingPane.isPendingAgentResume)
+        #expect(survivingPane.executionState == .idle)
+        #expect(survivingPane.displayTitle == "Investigate crash")
+        #expect(survivingPane.resumableAgent?.sessionID == "claude-uuid-1")
+        #expect(
+            survivingPane.consumePendingAgentResumeCommand()
+                == " claude --resume claude-uuid-1 --dangerously-skip-permissions"
+        )
+        #expect(!survivingPane.isPendingAgentResume)
+        // One-shot: consuming again returns nil.
+        #expect(survivingPane.consumePendingAgentResumeCommand() == nil)
+    }
+
+    @Test
+    func live_local_agent_pane_reattaches_without_pending_lazy_resume() throws {
+        let projectID = UUID()
+        let tab = TerminalTab(projectPath: "/tmp/repo", projectID: projectID)
+        let pane = try #require(tab.focusedPane)
+        pane.updateResumableAgent(ResumableAgentSession(kind: .codex, sessionID: "codex-live-1"))
+        pane.restoreNeedsAttention()
+
+        let ws = Workspace(projectID: projectID, tabs: [tab], activeTabID: tab.id)
+        let snaps = WorkspaceSerializer.snapshot([projectID: ws])
+
+        let restored = try #require(
+            WorkspaceSerializer.restore(
+                from: snaps,
+                validIDs: [projectID],
+                aliveLocalSessions: [pane.sessionName]
+            ).first
+        )
+        let restoredPane = try #require(restored.tabs.first?.focusedPane)
+        #expect(!restoredPane.isPendingAgentResume)
+        #expect(restoredPane.resumableAgent?.sessionID == "codex-live-1")
+        #expect(restoredPane.executionState == .done)
+        #expect(restoredPane.consumePendingAgentResumeCommand() == nil)
+    }
+
+    @Test
+    func parked_agent_pane_survives_a_second_save_and_restore_without_being_opened() throws {
+        let projectID = UUID()
+        let tab = TerminalTab(projectPath: "/tmp/repo", projectID: projectID)
+        let pane = try #require(tab.focusedPane)
+        pane.updateResumableAgent(ResumableAgentSession(
+            kind: .antigravity,
+            sessionID: "agy-conv-77",
+            title: "Build resume feature"
+        ))
+        let ws = Workspace(projectID: projectID, tabs: [tab], activeTabID: tab.id)
+
+        // First restart: session is dead -> parked.
+        let firstSnap = WorkspaceSerializer.snapshot([projectID: ws])
+        let afterFirstReboot = try #require(
+            WorkspaceSerializer.restore(from: firstSnap, validIDs: [projectID], aliveLocalSessions: []).first
+        )
+        let parked = try #require(afterFirstReboot.tabs.first?.focusedPane)
+        #expect(parked.isPendingAgentResume)
+
+        // User quits without ever clicking the tab -> second launch still keeps it parked.
+        let secondSnap = WorkspaceSerializer.snapshot([projectID: afterFirstReboot])
+        let afterSecondLaunch = try #require(
+            WorkspaceSerializer.restore(from: secondSnap, validIDs: [projectID], aliveLocalSessions: []).first
+        )
+        let stillParked = try #require(afterSecondLaunch.tabs.first?.focusedPane)
+        #expect(stillParked.isPendingAgentResume)
+        #expect(stillParked.resumableAgent?.sessionID == "agy-conv-77")
+        #expect(stillParked.displayTitle == "Build resume feature")
+        #expect(stillParked.consumePendingAgentResumeCommand() == " agy --resume agy-conv-77")
+    }
+
+    @Test
+    func split_with_agent_and_dead_shell_collapses_to_resumable_agent_pane() throws {
+        let projectID = UUID()
+        let agentPane = Pane(projectPath: "/tmp/repo", projectID: projectID)
+        agentPane.updateResumableAgent(ResumableAgentSession(kind: .codex, sessionID: "codex-split-1"))
+        let plainPane = Pane(projectPath: "/tmp/repo", projectID: projectID)
+        let tab = TerminalTab(
+            id: UUID(),
+            splitRoot: .split(SplitBranch(direction: .horizontal, first: .pane(plainPane), second: .pane(agentPane))),
+            focusedPaneID: plainPane.id
+        )
+        let ws = Workspace(projectID: projectID, tabs: [tab], activeTabID: tab.id)
+        let snaps = WorkspaceSerializer.snapshot([projectID: ws])
+
+        let restored = try #require(
+            WorkspaceSerializer.restore(from: snaps, validIDs: [projectID], aliveLocalSessions: []).first
+        )
+        let panes = restored.tabs[0].splitRoot.allPanes()
+        #expect(panes.count == 1)
+        #expect(panes[0].isPendingAgentResume)
+        #expect(panes[0].resumableAgent?.sessionID == "codex-split-1")
+    }
+
+    @Test
+    func dead_local_pane_with_invalid_agent_session_id_is_still_pruned() throws {
+        let projectID = UUID()
+        let snap = WorkspaceSnapshot(
+            projectID: projectID,
+            activeTabID: nil,
+            tabs: [TabSnapshot(
+                id: UUID(),
+                customTitle: nil,
+                focusedPaneID: nil,
+                splitRoot: .pane(PaneSnapshot(
+                    id: UUID(),
+                    projectPath: "/tmp/repo",
+                    sessionName: "macterm-repo-1234",
+                    resumableAgent: ResumableAgentSession(kind: .claude, sessionID: "bad;id")
+                ))
+            )]
+        )
+        let restored = try #require(
+            WorkspaceSerializer.restore(from: [snap], validIDs: [projectID], aliveLocalSessions: []).first
+        )
+        #expect(restored.tabs.isEmpty)
+    }
 }

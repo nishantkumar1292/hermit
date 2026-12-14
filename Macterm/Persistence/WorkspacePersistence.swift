@@ -210,6 +210,11 @@ struct PaneSnapshot: Codable {
     /// (from before v2) starts one with no question. Optional, so older
     /// files decode it as nil.
     var hostSessionDirectory: String?
+    /// A local coding-agent conversation running in this pane (`claude`,
+    /// `codex` or `agy`). When the local zmx session ends (for example, after
+    /// a Mac restart), Macterm keeps the pane and resumes this conversation
+    /// lazily when the user views it. Optional, so older files decode nil.
+    var resumableAgent: ResumableAgentSession?
     // No `title`: the tab name is derived live from the pane's foreground
     // process, so there's nothing per-pane to persist. (An older snapshot's
     // `title` key is harmlessly ignored on decode.)
@@ -225,7 +230,8 @@ struct PaneSnapshot: Codable {
         sessionID: UUID? = nil,
         sessionName: String? = nil,
         workingDirectory: String? = nil,
-        hostSessionDirectory: String? = nil
+        hostSessionDirectory: String? = nil,
+        resumableAgent: ResumableAgentSession? = nil
     ) {
         self.id = id
         self.projectPath = projectPath
@@ -235,6 +241,7 @@ struct PaneSnapshot: Codable {
         self.sessionName = sessionName
         self.workingDirectory = workingDirectory
         self.hostSessionDirectory = hostSessionDirectory
+        self.resumableAgent = resumableAgent
     }
 }
 
@@ -468,19 +475,20 @@ enum WorkspaceSerializer {
                     aliveLocalSessions: aliveLocalSessions
                 )
                 else { return nil }
-                return restoreTab(pruned, projectID: snap.projectID)
+                return restoreTab(pruned, projectID: snap.projectID, aliveLocalSessions: aliveLocalSessions)
             }
             return Workspace(projectID: snap.projectID, tabs: tabs, activeTabID: snap.activeTabID)
         }
     }
 
-    /// Keep only panes whose session can still connect: every remote pane
-    /// (remote sessions stay running on their host across a Mac restart) and
-    /// every local pane whose `sessionName` is in `aliveLocalSessions`. A split
-    /// whose one side ended collapses to the side that kept running; a split
-    /// whose both sides ended returns nil. When `aliveLocalSessions` is nil
-    /// (the local server did not answer, or zmx is not active), fail closed and
-    /// return `node` unchanged.
+    /// Keep only panes whose session can still connect or resume: every remote
+    /// pane (remote sessions keep running on their host across a Mac restart),
+    /// every local pane whose `sessionName` is in `aliveLocalSessions`, and
+    /// every dead local pane with a valid `resumableAgent` (which resumes
+    /// lazily when the user views it). A split whose one side ended collapses
+    /// to the side that stayed; a split whose both sides ended returns nil.
+    /// When `aliveLocalSessions` is nil (the local server did not answer, or
+    /// zmx is not active), fail closed and return `node` unchanged.
     static func pruningDeadLocalPanes(
         in node: SplitNodeSnapshot,
         aliveLocalSessions: Set<String>?
@@ -489,8 +497,13 @@ enum WorkspaceSerializer {
         switch node {
         case let .pane(pane):
             if ProjectPath.isRemote(pane.projectPath) { return .pane(pane) }
-            guard let name = pane.sessionName, aliveLocalSessions.contains(name) else { return nil }
-            return .pane(pane)
+            if let name = pane.sessionName, aliveLocalSessions.contains(name) {
+                return .pane(pane)
+            }
+            if pane.resumableAgent?.resumeCommand != nil {
+                return .pane(pane)
+            }
+            return nil
         case let .split(branch):
             let first = pruningDeadLocalPanes(in: branch.first, aliveLocalSessions: aliveLocalSessions)
             let second = pruningDeadLocalPanes(in: branch.second, aliveLocalSessions: aliveLocalSessions)
@@ -539,8 +552,12 @@ enum WorkspaceSerializer {
     /// Rebuild one live tab from its snapshot. Shared by the per-project
     /// restore above and the pinned-tab restore (which materializes tabs
     /// one-by-one after checking whether their sessions survived).
-    static func restoreTab(_ t: TabSnapshot, projectID: UUID) -> TerminalTab {
-        let root = restoreNode(t.splitRoot, projectID: projectID)
+    static func restoreTab(
+        _ t: TabSnapshot,
+        projectID: UUID,
+        aliveLocalSessions: Set<String>? = nil
+    ) -> TerminalTab {
+        let root = restoreNode(t.splitRoot, projectID: projectID, aliveLocalSessions: aliveLocalSessions)
         let focused = t.focusedPaneID.flatMap { root.findPane(id: $0)?.id } ?? root.allPanes().first?.id
         return TerminalTab(id: t.id, splitRoot: root, focusedPaneID: focused, customTitle: t.customTitle)
     }
@@ -592,6 +609,13 @@ enum WorkspaceSerializer {
                 : (p.nsView?.currentPwd ?? ProcessInspector.foregroundWorkingDirectory(forPane: p))
             let needsAttention = p.executionState == .done
             let completionFailed = needsAttention && p.completionFailed
+            let persistedAgent: ResumableAgentSession? = {
+                guard !p.isRemote, var agent = p.resumableAgent else { return nil }
+                if !p.isPendingAgentResume, let liveTitle = ResumableAgentSession.normalizedTitle(p.programTitle) {
+                    agent.title = liveTitle
+                }
+                return agent
+            }()
             return .pane(PaneSnapshot(
                 id: p.id,
                 projectPath: p.projectPath,
@@ -602,7 +626,8 @@ enum WorkspaceSerializer {
                 workingDirectory: liveCwd,
                 hostSessionDirectory: p.isRemote ? p.hostSessionDirectory.map { known in
                     p.nsView?.currentPwd.flatMap { RemoteSpawn.isSafeHostFolder($0) ? $0 : nil } ?? known
-                } : nil
+                } : nil,
+                resumableAgent: persistedAgent
             ))
         case let .split(b):
             return .split(SplitBranchSnapshot(
@@ -614,7 +639,11 @@ enum WorkspaceSerializer {
         }
     }
 
-    private static func restoreNode(_ snap: SplitNodeSnapshot, projectID: UUID) -> SplitNode {
+    private static func restoreNode(
+        _ snap: SplitNodeSnapshot,
+        projectID: UUID,
+        aliveLocalSessions: Set<String>?
+    ) -> SplitNode {
         switch snap {
         case let .pane(p):
             // Reuse the persisted session identity so the restored pane
@@ -634,8 +663,23 @@ enum WorkspaceSerializer {
                 sessionID: p.sessionID ?? UUID(),
                 sessionName: p.sessionName
             )
-            if p.needsAttention == true {
-                pane.restoreNeedsAttention(failed: p.completionFailed == true)
+            let isDeadLocalResumable: Bool = {
+                guard let aliveLocalSessions,
+                      !pane.isRemote,
+                      p.resumableAgent?.resumeCommand != nil
+                else { return false }
+                guard let name = p.sessionName else { return true }
+                return !aliveLocalSessions.contains(name)
+            }()
+            if isDeadLocalResumable, let agent = p.resumableAgent {
+                pane.restorePendingAgentResume(agent)
+            } else {
+                if let agent = p.resumableAgent, !pane.isRemote {
+                    pane.restoreKnownResumableAgent(agent)
+                }
+                if p.needsAttention == true {
+                    pane.restoreNeedsAttention(failed: p.completionFailed == true)
+                }
             }
             if pane.isRemote { pane.hostSessionDirectory = p.hostSessionDirectory }
             return .pane(pane)
@@ -643,8 +687,8 @@ enum WorkspaceSerializer {
             return .split(SplitBranch(
                 direction: b.direction,
                 ratio: CGFloat(b.ratio),
-                first: restoreNode(b.first, projectID: projectID),
-                second: restoreNode(b.second, projectID: projectID)
+                first: restoreNode(b.first, projectID: projectID, aliveLocalSessions: aliveLocalSessions),
+                second: restoreNode(b.second, projectID: projectID, aliveLocalSessions: aliveLocalSessions)
             ))
         }
     }

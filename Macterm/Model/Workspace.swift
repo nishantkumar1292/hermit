@@ -76,12 +76,12 @@ final class TerminalTab: Identifiable {
     }
 
     /// The AI-agent logo for this tab's sidebar row: the focused pane's
-    /// running agent, else the first pane running one. nil when no pane has
-    /// an agent in the foreground (the user's chosen tab icon shows instead).
+    /// running (or lazily resumable) agent, else the first pane with one. nil
+    /// when no pane has an agent (the user's chosen tab icon shows instead).
     var agentIcon: AgentIcon? {
-        if let icon = focusedPane?.agentIcon { return icon }
+        if let icon = focusedPane?.displayAgentIcon { return icon }
         for pane in splitRoot.allPanes() {
-            if let icon = pane.agentIcon { return icon }
+            if let icon = pane.displayAgentIcon { return icon }
         }
         return nil
     }

@@ -393,9 +393,13 @@ final class QuickTerminalSplitState {
     /// one worth keeping. Returns whether the snapshot was adopted. Fires no
     /// `onStructureChange`: what was adopted is what the file already holds.
     @discardableResult
-    func restore(from snapshot: TabSnapshot) -> Bool {
+    func restore(from snapshot: TabSnapshot, aliveLocalSessions: Set<String>? = nil) -> Bool {
         guard !hasLiveSurfaces else { return false }
-        tab = WorkspaceSerializer.restoreTab(snapshot, projectID: QuickTerminalService.projectID)
+        tab = WorkspaceSerializer.restoreTab(
+            snapshot,
+            projectID: QuickTerminalService.projectID,
+            aliveLocalSessions: aliveLocalSessions
+        )
         return true
     }
 

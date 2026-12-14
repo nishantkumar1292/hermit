@@ -138,6 +138,104 @@ enum ProcessInspector {
         return pid_t(info.pbi_ppid)
     }
 
+    /// Launch timestamp of `pid` from the BSD process table, or nil when gone.
+    nonisolated static func processStartDate(pid: pid_t) -> Date? {
+        var info = proc_bsdinfo()
+        let size = Int32(MemoryLayout<proc_bsdinfo>.size)
+        guard proc_pidinfo(pid, PROC_PIDTBSDINFO, 0, &info, size) == size, info.pbi_start_tvsec > 0 else {
+            return nil
+        }
+        return Date(
+            timeIntervalSince1970: Double(info.pbi_start_tvsec) + Double(info.pbi_start_tvusec) / 1_000_000
+        )
+    }
+
+    /// Return `pid` together with its same-process-group siblings and
+    /// descendants (bounded). CLI launchers such as Homebrew's Node wrapper for
+    /// `codex` hold the foreground process group while a child binary opens the
+    /// session file, so inspecting the related tree finds both.
+    nonisolated static func relatedPIDs(forForegroundPID pid: pid_t, maxCount: Int = 32) -> [pid_t] {
+        guard pid > 0 else { return [] }
+        var ordered: [pid_t] = [pid]
+        var seen: Set<pid_t> = [pid]
+
+        func appendUnique(_ candidate: pid_t) {
+            guard candidate > 0, ordered.count < maxCount, seen.insert(candidate).inserted else { return }
+            ordered.append(candidate)
+        }
+
+        // Process-group siblings (when `pid` is the foreground pgrp leader).
+        var info = proc_bsdinfo()
+        let infoSize = Int32(MemoryLayout<proc_bsdinfo>.size)
+        if proc_pidinfo(pid, PROC_PIDTBSDINFO, 0, &info, infoSize) == infoSize, info.pbi_pgid > 0 {
+            for member in listPIDs(using: { buf, size in proc_listpgrppids(pid_t(info.pbi_pgid), buf, size) }) {
+                appendUnique(member)
+            }
+        }
+
+        // Breadth-first walk over direct and nested child processes.
+        var cursor = 0
+        while cursor < ordered.count, ordered.count < maxCount {
+            let current = ordered[cursor]
+            cursor += 1
+            for child in listPIDs(using: { buf, size in proc_listchildpids(current, buf, size) }) {
+                appendUnique(child)
+            }
+        }
+        return ordered
+    }
+
+    nonisolated private static func listPIDs(
+        using call: (UnsafeMutableRawPointer?, Int32) -> Int32
+    ) -> [pid_t] {
+        let estimatedBytes = call(nil, 0)
+        guard estimatedBytes > 0 else { return [] }
+        let stride = MemoryLayout<pid_t>.stride
+        let count = Int(estimatedBytes) / stride + 8
+        var buffer = [pid_t](repeating: 0, count: count)
+        let bytes = buffer.withUnsafeMutableBytes { raw in
+            call(raw.baseAddress, Int32(raw.count))
+        }
+        guard bytes > 0 else { return [] }
+        let filled = min(buffer.count, Int(bytes) / stride)
+        return Array(buffer.prefix(filled)).filter { $0 > 0 }
+    }
+
+    /// Regular file paths currently held open by `pid` (`PROC_PIDLISTFDS` and
+    /// `PROC_PIDFDVNODEPATHINFO`). Only same-uid processes are readable.
+    nonisolated static func openFilePaths(pid: pid_t) -> [String] {
+        guard pid > 0 else { return [] }
+        let estimatedBytes = proc_pidinfo(pid, PROC_PIDLISTFDS, 0, nil, 0)
+        guard estimatedBytes > 0 else { return [] }
+        let fdStride = MemoryLayout<proc_fdinfo>.stride
+        let capacity = Int(estimatedBytes) / fdStride + 16
+        var fds = [proc_fdinfo](repeating: proc_fdinfo(), count: capacity)
+        let bytes = fds.withUnsafeMutableBytes { raw in
+            proc_pidinfo(pid, PROC_PIDLISTFDS, 0, raw.baseAddress, Int32(raw.count))
+        }
+        guard bytes > 0 else { return [] }
+        let count = min(fds.count, Int(bytes) / fdStride)
+        let vnodeSize = Int32(MemoryLayout<vnode_fdinfowithpath>.size)
+
+        var paths: [String] = []
+        var seen: Set<String> = []
+        for index in 0 ..< count {
+            let fd = fds[index]
+            guard fd.proc_fdtype == UInt32(PROX_FDTYPE_VNODE) else { continue }
+            var vnode = vnode_fdinfowithpath()
+            let written = proc_pidfdinfo(pid, fd.proc_fd, PROC_PIDFDVNODEPATHINFO, &vnode, vnodeSize)
+            guard written == vnodeSize else { continue }
+            let path = withUnsafeBytes(of: &vnode.pvip.vip_path) { raw -> String? in
+                let bytes = raw.bindMemory(to: CChar.self)
+                return bytes.baseAddress.map { String(cString: $0) }
+            }
+            if let path, !path.isEmpty, seen.insert(path).inserted {
+                paths.append(path)
+            }
+        }
+        return paths
+    }
+
     /// The executable's resolved absolute path from the kernel
     /// (`proc_pidpath`), or nil when the process is gone or unreadable.
     static func executablePath(pid: pid_t) -> String? {
