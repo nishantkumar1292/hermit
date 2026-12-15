@@ -10,6 +10,16 @@ import Testing
 /// developer's live app state.
 @MainActor
 struct PreferencesTests {
+    @Test
+    func agent_width_limit_defaults_on_and_can_be_disabled() {
+        let prior = Preferences.shared.limitAgentWidth
+        defer { Preferences.shared.limitAgentWidth = prior }
+
+        #expect(prior)
+        Preferences.shared.limitAgentWidth = false
+        #expect(!Preferences.Keys.limitAgentWidth.read(Preferences.defaults))
+    }
+
     /// Unlimited by default, so introducing the limit changes nothing about
     /// how far Recent Tab reaches on an existing install.
     @Test

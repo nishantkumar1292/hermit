@@ -182,6 +182,14 @@ final class MactermConfig {
             note: "The font size, in points."
         ),
         .init(
+            line: "adjust-cell-height = 15%",
+            note: "Add space between lines. Set 0% to use the line height of the font."
+        ),
+        .init(
+            line: "faint-opacity = 0.72",
+            note: "The opacity of text that a program marks as faint. Set 1 to show it at full brightness."
+        ),
+        .init(
             line: "macos-option-as-alt = true",
             note: "The Option key sends Alt to the program in the pane. Set false to type special characters with it."
         ),

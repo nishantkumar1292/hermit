@@ -77,6 +77,11 @@ final class GhosttyCallbacks: @unchecked Sendable {
             let report = Self.progressReport(for: action.action.progress_report.state)
             DispatchQueue.main.async { view.surfaceDidReportProgress(report) }
             return true
+        case GHOSTTY_ACTION_CELL_SIZE:
+            guard let view = surfaceView(from: target) else { return true }
+            // A font change can change the column limit without a window resize.
+            DispatchQueue.main.async { view.enclosingScrollView?.needsLayout = true }
+            return true
         case GHOSTTY_ACTION_SCROLLBAR:
             guard let view = surfaceView(from: target) else { return true }
             let s = action.action.scrollbar
@@ -396,7 +401,7 @@ final class GhosttyCallbacks: @unchecked Sendable {
             // those concepts are Macterm-owned via AppCommand/hotkeys, not
             // ghostty keybinds; GTK/iOS-only actions (SHOW_GTK_INSPECTOR,
             // SHOW_ON_SCREEN_KEYBOARD); the imgui INSPECTOR; sizing hints
-            // (CELL_SIZE, SIZE_LIMIT, INITIAL_SIZE, RESET_WINDOW_SIZE) that
+            // (SIZE_LIMIT, INITIAL_SIZE, RESET_WINDOW_SIZE) that
             // don't map onto a single shared window of splits; UNDO/REDO
             // (no app-level undo stack); COLOR_CHANGE (OSC 4/10/11 recolors
             // the grid core-side; Macterm's chrome follows the resolved
