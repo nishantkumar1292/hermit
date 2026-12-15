@@ -39,8 +39,25 @@ final class SurfaceScrollView: NSScrollView {
     /// our document view.
     let surfaceView: GhosttyTerminalNSView
 
-    /// The blank spacer whose height represents the full scrollback.
-    private let spacer = NSView()
+    /// The margins belong to the pane. A click focuses it without sending
+    /// the program a mouse position outside its grid.
+    private final class ScrollDocument: NSView {
+        override func mouseDown(with _: NSEvent) {
+            (enclosingScrollView as? SurfaceScrollView)?.onMarginClick?()
+        }
+
+        override func scrollWheel(with event: NSEvent) {
+            (enclosingScrollView as? SurfaceScrollView)?.surfaceView.scrollWheel(with: event)
+        }
+    }
+
+    private let spacer = ScrollDocument()
+    var onMarginClick: (() -> Void)?
+    var limitAgentWidth = false {
+        didSet {
+            if limitAgentWidth != oldValue { needsLayout = true }
+        }
+    }
 
     /// Latest scrollback geometry pushed by libghostty, in rows.
     private var total: UInt64 = 0
@@ -238,12 +255,19 @@ final class SurfaceScrollView: NSScrollView {
         }
     }
 
-    /// Pin the surface to fill the currently visible rect of the document.
+    /// Resize the actual terminal so the program can wrap its output and
+    /// position the cursor. The scroll bar stays at the edge of the pane.
     private func layoutSurface() {
         let visible = contentView.documentVisibleRect
-        // The surface always fills exactly what's on screen; libghostty renders
-        // the viewport, not the whole scrollback.
-        surfaceView.frame = visible
+        guard limitAgentWidth, let surface = surfaceView.surface, let window else {
+            surfaceView.frame = visible
+            return
+        }
+        let size = ghostty_surface_size(surface)
+        surfaceView.frame = Self.agentFrame(
+            in: visible, scale: window.backingScaleFactor,
+            widthPx: size.width_px, columns: size.columns, cellWidthPx: size.cell_width_px
+        )
     }
 
     /// Resize the spacer to the full scrollback height and, unless the user is
@@ -441,6 +465,22 @@ final class SurfaceScrollView: NSScrollView {
 // MARK: - Pure geometry
 
 extension SurfaceScrollView {
+    /// Keep the padding and any partial cell that Ghostty measured. Removing
+    /// whole columns preserves both, including with asymmetric user padding.
+    /// Use the measured width even while a split moves to a new width.
+    nonisolated static func agentFrame(
+        in viewport: CGRect, scale: CGFloat, widthPx: UInt32, columns: UInt16, cellWidthPx: UInt32
+    ) -> CGRect {
+        guard columns > 0, cellWidthPx > 0, widthPx > 0, scale > 0 else { return viewport }
+        let targetPx = CGFloat(widthPx) + (120 - CGFloat(columns)) * CGFloat(cellWidthPx)
+        guard targetPx > 0, targetPx < viewport.width * scale else { return viewport }
+        let marginPx = floor((viewport.width * scale - targetPx) / 2)
+        return CGRect(
+            x: viewport.minX + marginPx / scale, y: viewport.minY,
+            width: targetPx / scale, height: viewport.height
+        )
+    }
+
     /// Height of the blank document view (points). At least the viewport height
     /// so there's nothing to scroll when scrollback is empty.
     ///

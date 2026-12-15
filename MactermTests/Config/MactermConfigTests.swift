@@ -10,6 +10,15 @@ import Testing
 struct MactermConfigTests {
     // MARK: - defaultsBody: Macterm's defaults for the ghostty keys it applies
 
+    @Test
+    func line_spacing_and_faint_text_can_be_customized() {
+        let overrides = MactermConfig.overridesBody(windowOpacity: 1, userConfigText: nil, shimDirectory: nil)
+        #expect(MactermConfig.defaultsBody.contains("adjust-cell-height = 15%\n"))
+        #expect(MactermConfig.defaultsBody.contains("faint-opacity = 0.72\n"))
+        #expect(!overrides.contains("adjust-cell-height"))
+        #expect(!overrides.contains("faint-opacity"))
+    }
+
     /// Ghostty starts a new tab in the focused surface's cwd; Macterm starts it
     /// at the project root. That is a defaults-layer line, not a `Preferences`
     /// fallback, so the user's config overrides it the ordinary way.

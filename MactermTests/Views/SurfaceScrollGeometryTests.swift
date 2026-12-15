@@ -9,6 +9,36 @@ import Testing
 struct SurfaceScrollGeometryTests {
     private let cell: CGFloat = 20
 
+    @Test
+    func agent_grid_preserves_padding_and_scroll_position_on_a_retina_display() {
+        // 209 columns at 19 pixels, with 48 pixels of padding and 9 left over.
+        let viewport = CGRect(x: 0, y: 731, width: 2014, height: 870)
+        let frame = SurfaceScrollView.agentFrame(
+            in: viewport, scale: 2, widthPx: 4028, columns: 209, cellWidthPx: 19
+        )
+        #expect(frame == CGRect(x: 422.5, y: 731, width: 1168.5, height: 870))
+        // The next layout receives the new grid. Its width must stay fixed.
+        let next = SurfaceScrollView.agentFrame(
+            in: viewport, scale: 2, widthPx: 2337, columns: 120, cellWidthPx: 19
+        )
+        #expect(next == frame)
+    }
+
+    @Test
+    func a_split_can_shrink_and_grow_while_the_agent_runs() {
+        let narrow = CGRect(x: 0, y: 100, width: 800, height: 400)
+        #expect(SurfaceScrollView.agentFrame(
+            in: narrow, scale: 1, widthPx: 1620, columns: 160, cellWidthPx: 10
+        ) == narrow)
+        let wide = CGRect(x: 0, y: 100, width: 1800, height: 400)
+        #expect(SurfaceScrollView.agentFrame(
+            in: wide, scale: 1, widthPx: 800, columns: 78, cellWidthPx: 10
+        ) == CGRect(x: 290, y: 100, width: 1220, height: 400))
+        #expect(SurfaceScrollView.agentFrame(
+            in: wide, scale: 1, widthPx: 0, columns: 0, cellWidthPx: 0
+        ) == wide)
+    }
+
     // MARK: - documentHeight
 
     @Test

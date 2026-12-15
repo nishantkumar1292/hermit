@@ -40,6 +40,7 @@ struct TerminalPane: View {
 
             TerminalSurface(
                 pane: pane,
+                limitWidth: Preferences.shared.limitAgentWidth && pane.displayAgentIcon != nil,
                 focused: focused,
                 isZoomed: isZoomed,
                 isSplit: isSplit,
@@ -158,6 +159,7 @@ private struct SecureInputBadge: View {
 /// don't destroy the underlying ghostty surface.
 private struct TerminalSurface: NSViewRepresentable {
     let pane: Pane
+    let limitWidth: Bool
     let focused: Bool
     let isZoomed: Bool
     let isSplit: Bool
@@ -221,6 +223,7 @@ private struct TerminalSurface: NSViewRepresentable {
     func makeNSView(context: Context) -> SurfaceHost {
         let host = SurfaceHost()
         let scroll = pane.ensureScrollView()
+        scroll.limitAgentWidth = limitWidth
         attach(scroll, to: host)
         let view = scroll.surfaceView
         configure(view)
@@ -250,6 +253,12 @@ private struct TerminalSurface: NSViewRepresentable {
     /// while `host` is off-window so a dying container can't steal the view.
     private func attach(_ scroll: SurfaceScrollView, to host: SurfaceHost) {
         host.scroll = scroll
+        scroll.onMarginClick = { [weak pane] in
+            guard let pane, let view = pane.nsView else { return }
+            view.onInteraction?()
+            view.onFocus?()
+            FocusRestoration.restoreFocus(to: pane.id, finder: { [weak pane] in pane }, in: view.window)
+        }
         scroll.onOrphaned = { [weak pane] in pane?.requestSurfaceReattach() }
         // Adopt (and point `reattachHost` at this host) only when the host is
         // already in the window, or the scroll has no home at all. A host
@@ -265,6 +274,7 @@ private struct TerminalSurface: NSViewRepresentable {
 
     func updateNSView(_ host: SurfaceHost, context: Context) {
         let scroll = pane.ensureScrollView()
+        scroll.limitAgentWidth = limitWidth
         attach(scroll, to: host)
         let view = scroll.surfaceView
         configure(view)

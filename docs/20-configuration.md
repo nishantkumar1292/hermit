@@ -36,6 +36,8 @@ Macterm has its own defaults for a few keys. Macterm loads them before your conf
 | --- | --- |
 | `theme` | `eyesclosed` |
 | `font-size` | `16` |
+| `adjust-cell-height` | `15%`. Adds space between lines. |
+| `faint-opacity` | `0.72`. Makes faint text easier to read. |
 | `macos-option-as-alt` | `true` |
 | `window-padding-x`, `window-padding-y` | `12` |
 | `tab-inherit-working-directory` | `false`. New tabs start at the project root. |
@@ -74,6 +76,16 @@ Macterm draws the window chrome itself. It ignores or forces these keys:
 ## Macterm settings
 
 **Macterm → Settings** has the settings for window opacity, blur, sidebar behavior, quick terminal geometry, keymaps and animations.
+
+The default background opacity is 96%. To change it, use **Settings → Appearance → Background opacity**.
+
+## Line length for coding agents
+
+When Macterm detects a coding agent in a wide pane, it centers the terminal and limits it to 120 columns.
+The agent wraps its own text at that width. Narrow panes keep their full width.
+When you return to the shell, the terminal fills the pane again.
+
+To use the full width for a wide diff, turn off **Settings → Appearance → Limit line length for coding agents**.
 
 ## Language
 

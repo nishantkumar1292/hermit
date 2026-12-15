@@ -365,6 +365,11 @@ final class Preferences {
         didSet { Keys.sidebarPeekStyle.write(sidebarPeekStyle, to: defaults) }
     }
 
+    /// Center the terminal in wide panes while a coding agent has the foreground.
+    var limitAgentWidth: Bool {
+        didSet { Keys.limitAgentWidth.write(limitAgentWidth, to: defaults) }
+    }
+
     // MARK: - Sidebar icons
 
     var projectIconSymbol: String {
@@ -1030,6 +1035,7 @@ final class Preferences {
             quickTerminalPosition = nil
         }
         activeProjectID = Keys.activeProjectID.readStored(defaults).flatMap(UUID.init)
+        limitAgentWidth = Keys.limitAgentWidth.read(defaults)
         projectIconSymbol = Keys.projectIconSymbol.read(defaults)
         tabIconSymbol = Keys.tabIconSymbol.read(defaults)
         sidebarIconSize = Keys.sidebarIconSize.read(defaults)
@@ -1198,7 +1204,7 @@ final class Preferences {
         static let cursorTrail = PreferenceStorageKey("macterm.terminal.cursorTrail", default: false)
         static let animatedSplits = PreferenceStorageKey("macterm.terminal.animatedSplits", default: true)
         static let sidebarPeekStyle = PreferenceStorageKey("macterm.sidebar.presentation", default: SidebarPeekStyle.resizeTerminal)
-        static let windowOpacity = PreferenceStorageKey("macterm.window.opacity", default: 0.8)
+        static let windowOpacity = PreferenceStorageKey("macterm.window.opacity", default: 0.96)
         static let windowBlurRadius = PreferenceStorageKey("macterm.window.blurRadius", default: 50)
         static let windowGlassEnabled = PreferenceStorageKey("macterm.window.glassEnabled", default: false)
         static let windowGlassStyle = PreferenceStorageKey("macterm.window.glassStyle", default: WindowGlassStyle.regular)
@@ -1228,6 +1234,7 @@ final class Preferences {
         static let quickTerminalPositionY = PreferenceStorageKey("macterm.quickTerminal.positionY", default: 0.0)
         /// Stored as the UUID string; absent means no selection.
         static let activeProjectID = PreferenceStorageKey("macterm.activeProjectID", default: "")
+        static let limitAgentWidth = PreferenceStorageKey("macterm.terminal.limitAgentWidth", default: true)
         static let projectIconSymbol = PreferenceStorageKey("macterm.sidebar.projectIcon", default: "folder")
         static let tabIconSymbol = PreferenceStorageKey("macterm.sidebar.tabIcon", default: "terminal")
         static let sidebarIconSize = PreferenceStorageKey("macterm.sidebar.iconSize", default: SidebarIconSize.medium)

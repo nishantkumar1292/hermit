@@ -2,6 +2,7 @@
 grids, focus, and the busy-close contract."""
 
 import uuid
+from pathlib import Path
 
 from _harness import wait_for
 
@@ -12,6 +13,35 @@ def test_new_tab_is_active_and_listed(app, fresh_tab):
     assert len(mine) == 1
     assert mine[0]["active"]
     assert mine[0]["paneCount"] == 1
+
+
+def test_agent_width_follows_the_foreground_program(app, live_pane):
+    """A local program with an agent name exercises detection without a login."""
+    pane = live_pane["id"]
+
+    def grid():
+        return app.pane_inspect(pane=pane)
+
+    # Fit more than 120 columns in the default window on a small display.
+    for _ in range(6):
+        app.cli("pane", "key", "cmd+-", "--pane", pane)
+    wait_for(lambda: grid()["cols"] > 120, message="a wide shell")
+    agent = Path(app.home) / "agy.py"
+    agent.write_text("import os\ninput()\nprint('agent-width', os.get_terminal_size().columns)\n")
+    app.pane_run(f'/bin/sh -c "exec /usr/bin/python3 {agent}"', pane=pane)
+    wait_for(lambda: grid()["cols"] == 120, timeout=60, message="the agent width")
+
+    rows = grid()["rows"]
+    app.cli("pane", "key", "cmd+-", "--pane", pane)
+
+    def resized():
+        current = grid()
+        return current["rows"] > rows and current["cols"] == 120
+
+    wait_for(resized, message="120 columns after a font change")
+    app.cli("pane", "key", "return", "--pane", pane)
+    wait_for(lambda: "agent-width 120" in (app.pane_text(pane=pane) or ""), message="the program to see 120 columns")
+    wait_for(lambda: grid()["cols"] > 120, message="the full shell width")
 
 
 def test_split_creates_a_second_live_pane(app, fresh_tab, live_pane):

@@ -2055,6 +2055,22 @@
         }
       }
     },
+    "Center the terminal at 120 columns in wide panes. Shells keep the full width." : {
+      "localizations" : {
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "넓은 페인에서는 터미널을 120열 너비로 가운데에 표시합니다. 셸은 전체 너비를 사용합니다."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "在较宽的窗格中，将终端居中显示，宽度为 120 列。shell 仍使用整个窗格宽度。"
+          }
+        }
+      }
+    },
     "Change the order in the menu of a row. The order is the same as in the sidebar." : {
       "localizations" : {
         "ko" : {
@@ -4615,6 +4631,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "左"
+          }
+        }
+      }
+    },
+    "Limit line length for coding agents" : {
+      "localizations" : {
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "코딩 에이전트의 줄 길이 제한"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "限制编程智能体的行长度"
           }
         }
       }
