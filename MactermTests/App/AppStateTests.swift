@@ -1358,6 +1358,53 @@ struct AppStateTests {
         #expect(restored.first?.tabs.first { $0.id == background.id }?.completionFailed == false)
     }
 
+    // MARK: - OSC 7501 program status
+
+    @Test
+    func programStatus_acknowledgesDoneOnActiveTabAndPersistsDoneOnBackgroundTab() throws {
+        let tmp = FileManager.default.temporaryDirectory
+            .appendingPathComponent("macterm-tests-\(UUID().uuidString).json")
+        defer { try? FileManager.default.removeItem(at: tmp) }
+        let store = WorkspaceStore(fileURL: tmp)
+        let state = makeAppState(store: store)
+        state.isAppActive = { true }
+        let project = seedProject(state)
+        let background = try #require(state.workspaces[project.id]?.activeTab)
+        let bgPane = try #require(background.focusedPane)
+        state.createTab(projectID: project.id, projects: [project])
+        let activeTab = try #require(state.workspaces[project.id]?.activeTab)
+        let activePane = try #require(activeTab.focusedPane)
+
+        state.handleProgramStatus(
+            sessionName: activePane.sessionName,
+            records: [.init(state: .working, app: "antigravity")]
+        )
+        #expect(activeTab.status == .running)
+
+        state.handleProgramStatus(
+            sessionName: activePane.sessionName,
+            records: [.init(state: .done, app: "antigravity")]
+        )
+        // Active tab in active app acknowledges immediately without showing a dot.
+        #expect(activePane.executionState == .idle)
+        #expect(activeTab.status == .idle)
+
+        state.handleProgramStatus(
+            sessionName: bgPane.sessionName,
+            records: [.init(state: .working, app: "antigravity")]
+        )
+        #expect(background.status == .running)
+
+        state.handleProgramStatus(
+            sessionName: bgPane.sessionName,
+            records: [.init(state: .done, app: "antigravity")]
+        )
+        #expect(bgPane.executionState == .done)
+        #expect(background.status == .done)
+        let saved = WorkspaceSerializer.restore(from: store.load().workspaces, validIDs: [project.id])
+        #expect(saved.first?.tabs.first { $0.id == background.id }?.executionState == .done)
+    }
+
     // MARK: - Rename state
 
     @Test

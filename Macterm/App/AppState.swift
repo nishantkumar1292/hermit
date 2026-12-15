@@ -1536,6 +1536,17 @@ final class AppState {
     @ObservationIgnored
     private var zmxRetryBudget = 8
 
+    /// Latest set of running local v2 session names reported by the server,
+    /// used to open unattached `PaneChannel` watchers without probing sessions
+    /// that have not registered yet.
+    @ObservationIgnored
+    private var lastRunningLocalSessions: Set<String>?
+
+    /// Observes OSC 7501 `program_status` messages from live local and remote
+    /// v2 sessions over unattached pane channels.
+    @ObservationIgnored
+    private var programStatusMonitor: ProgramStatusMonitor?
+
     /// Central project-file store (`~/.config/macterm/projects`). Injectable
     /// so tests never read or write the user's real directory.
     @ObservationIgnored
@@ -1552,6 +1563,24 @@ final class AppState {
         pinnedLayoutStore = PinnedLayoutStore(directoryURL: projectFiles.configDirectoryURL)
         widgetLayoutStore = WidgetLayoutStore(directoryURL: projectFiles.configDirectoryURL)
         customPalettes = CustomPaletteStore(configDirectoryURL: projectFiles.configDirectoryURL, hotkeys: paletteHotkeys)
+        programStatusMonitor = ProgramStatusMonitor(
+            openLocal: { [weak self] session in
+                guard let open = await MainActor.run(body: { self?.zmx.openChannel }) else { return nil }
+                return await open(session).map(PaneStatusSubscription.init(channel:))
+            },
+            openRemote: { [weak self] remote, session in
+                guard let open = await MainActor.run(body: { self?.zmx.openRemoteChannel }) else { return nil }
+                return await open(remote, session).map(PaneStatusSubscription.init(channel:))
+            },
+            onProgramStatus: { [weak self] session, records in
+                self?.handleProgramStatus(sessionName: session, records: records)
+            },
+            onUnexpectedDisconnect: { [weak self] _, isRemote in
+                guard let self, !isRemote else { return }
+                zmxRefreshGate.noteSessionLifecycle()
+                notePollEvent()
+            }
+        )
         if let quickTerminal { adoptQuickTerminal(quickTerminal) }
         let autoTileToken = NotificationCenter.default.addObserver(
             forName: .autoTilingEnabledDidChange,
@@ -1622,9 +1651,18 @@ final class AppState {
                 forName: .zmxSessionsChanged, object: nil, queue: .main
             ) { [weak self] _ in
                 MainActor.assumeIsolated {
+                    self?.programStatusMonitor?.clearRetryBackoff()
                     self?.zmxRefreshGate.noteSessionLifecycle()
                     self?.zmxRetryBudget = 8
                     self?.notePollEvent()
+                }
+            }),
+            (center, center.addObserver(
+                forName: .remoteHostDidConnect, object: nil, queue: .main
+            ) { [weak self] _ in
+                MainActor.assumeIsolated {
+                    self?.programStatusMonitor?.clearRetryBackoff()
+                    self?.reconcileProgramStatusWatchers()
                 }
             }),
             // The Dock badge (`BellBadge`) is derived state: re-derived when a
@@ -1689,26 +1727,73 @@ final class AppState {
         Task { [weak self, zmx] in
             let sessions = await zmx.listSessions()
             if let sessions { ZmxForegroundResolver.updateCache(sessions) }
-            let names = Set((sessions ?? []).filter(\.isRunning).map(\.name))
+            let names = sessions.map { Set($0.filter(\.isRunning).map(\.name)) }
             await MainActor.run { self?.finishZmxRefresh(running: names) }
         }
     }
 
-    private func finishZmxRefresh(running map: Set<String>) {
+    private func finishZmxRefresh(running map: Set<String>?) {
         zmxRefreshInFlight = false
+        if let map {
+            lastRunningLocalSessions = map
+            reconcileProgramStatusWatchers()
+        }
         // A wrapped pane absent from the listing means the refresh raced the
         // session's async registration — retry on the next tick (bounded).
         // Without this, the tab title reads `zmx` (the attach client) until
         // the 30s reconcile catches up.
+        let running = map ?? []
         let missingWrapped = workspaces.values
             .flatMap(\.tabs)
             .flatMap { $0.splitRoot.allPanes() }
-            .contains { $0.nsView?.isZmxWrapped == true && !map.contains($0.sessionName) }
+            .contains { $0.nsView?.isZmxWrapped == true && !running.contains($0.sessionName) }
         if missingWrapped, zmxRetryBudget > 0 {
             zmxRetryBudget -= 1
             zmxRefreshGate.noteSessionLifecycle()
             notePollEvent()
         }
+    }
+
+    /// Align unattached OSC 7501 `program_status` watchers with the live panes.
+    func reconcileProgramStatusWatchers() {
+        guard let monitor = programStatusMonitor else { return }
+        var targets: [String: ProgramStatusMonitor.Target] = [:]
+        let localEnabled = zmx.isBundled()
+        for pane in allLivePanes() where !pane.isMirror {
+            if pane.isRemote {
+                guard let remote = pane.remoteSpec,
+                      pane.nsView != nil,
+                      !pane.isRemoteLinkLost,
+                      pane.foregroundSample?.origin == .remoteEvent
+                else { continue }
+                targets[pane.sessionName] = .remote(remote: remote, session: pane.sessionName)
+            } else {
+                guard localEnabled, !pane.isPendingAgentResume else { continue }
+                let isRunning = lastRunningLocalSessions?.contains(pane.sessionName) ?? false
+                if isRunning || monitor.isWatching(session: pane.sessionName) {
+                    targets[pane.sessionName] = .local(session: pane.sessionName)
+                }
+            }
+        }
+        monitor.reconcile(targets: targets)
+    }
+
+    func handleProgramStatus(sessionName: String, records: [MactermProtocol.ProgramRecord]) {
+        var shouldSave = false
+        for pane in allLivePanes() where pane.sessionName == sessionName && !pane.isMirror {
+            let runEnded = pane.applyProgramStatus(records)
+            if runEnded {
+                let acknowledged = acknowledgeFinishedCommandIfActive(
+                    paneID: pane.id,
+                    projectID: pane.projectID,
+                    saveImmediately: false
+                )
+                if acknowledged || pane.executionState == .done {
+                    shouldSave = true
+                }
+            }
+        }
+        if shouldSave { saveWorkspaces() }
     }
 
     private func reschedulePoll() {
@@ -1777,6 +1862,7 @@ final class AppState {
         // Keep local coding-agent panes bound to their resumable session IDs
         // so a Mac restart can resume them lazily without leaving empty shells.
         refreshResumableAgentSessions()
+        reconcileProgramStatusWatchers()
     }
 
     private func recordProjectVisit(_ projectID: UUID) {
@@ -1921,6 +2007,10 @@ final class AppState {
         // sessions survived (#285) — ahead of the loadFailed gate, since
         // pinned records come from pinned.yaml, not the snapshot.
         Task { await materializeRestoredPinnedTabs(projects: projects) }
+        if let aliveLocalSessions {
+            lastRunningLocalSessions = aliveLocalSessions
+            reconcileProgramStatusWatchers()
+        }
         // A failed snapshot LOAD gives no names: nothing is ended (an empty
         // claim set would mark every live session an orphan).
         guard !workspaceStore.loadFailed else { return }
@@ -1996,6 +2086,7 @@ final class AppState {
         )
         // A closed or unloaded tab takes its bell out of the count with it.
         syncDockBadge()
+        reconcileProgramStatusWatchers()
     }
 
     // MARK: - Project

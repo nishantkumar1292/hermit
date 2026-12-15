@@ -307,6 +307,98 @@ struct PaneTests {
         #expect(!p.completionFailed)
     }
 
+    // MARK: - OSC 7501 program status
+
+    @Test
+    func programStatus_tracksAntigravityWorkingBlockedResumeAndDone() {
+        let p = Pane(projectPath: "/", projectID: UUID())
+        p.applyForegroundRefresh(name: "agy", foregroundPID: 42, foregroundIsShell: false, terminalInputIsRaw: true)
+
+        // Working starts running without prior user interaction and shows Running.
+        #expect(!p.applyProgramStatus([.init(state: .working, app: "antigravity")]))
+        #expect(p.executionState == .running)
+        #expect(TabStatus(pane: p) == .running)
+
+        // Quiet ticks do not settle an OSC 7501 run.
+        p.settleTerminalActivityIfQuiet(now: Date().addingTimeInterval(600), quietInterval: 3)
+        #expect(p.executionState == .running)
+
+        // Blocked switches to Needs You, and keystrokes inside the modal do not
+        // prematurely clear the OSC 7501 blocked flag.
+        #expect(!p.applyProgramStatus([.init(state: .blocked, kind: .permission, app: "antigravity")]))
+        #expect(p.awaitingInput)
+        #expect(p.executionState == .idle)
+        #expect(TabStatus(pane: p) == .needsYou)
+        p.clearAwaitingInput()
+        #expect(p.awaitingInput)
+
+        // Resuming work clears Needs You and ignores the OSC 9;4 REMOVE that
+        // Antigravity sends alongside leaving blocked.
+        #expect(!p.applyProgramStatus([.init(state: .working, app: "antigravity")]))
+        p.markProgressFinished(failed: false)
+        #expect(!p.awaitingInput)
+        #expect(p.executionState == .running)
+        #expect(TabStatus(pane: p) == .running)
+
+        // Turn completion publishes `.done` and reports `runEnded`.
+        #expect(p.applyProgramStatus([.init(state: .done, app: "antigravity")]))
+        #expect(p.executionState == .done)
+        #expect(!p.completionFailed)
+        #expect(TabStatus(pane: p) == .done)
+    }
+
+    @Test
+    func programStatus_errorSetsCompletionFailedBeforePublishingDone() {
+        let p = Pane(projectPath: "/", projectID: UUID())
+        p.applyProgramStatus([.init(state: .working, app: "antigravity")])
+
+        let seenAtDone = LockedBox<Bool?>(nil)
+        let token = NotificationCenter.default.addObserver(
+            forName: .terminalPollEvent,
+            object: nil,
+            queue: nil
+        ) { _ in
+            MainActor.assumeIsolated {
+                guard p.executionState == .done else { return }
+                seenAtDone.mutate { $0 = p.completionFailed }
+            }
+        }
+        defer { NotificationCenter.default.removeObserver(token) }
+
+        #expect(p.applyProgramStatus([.init(state: .error, app: "antigravity")]))
+        #expect(p.executionState == .done)
+        #expect(p.completionFailed)
+        #expect(TabStatus(pane: p) == .failed)
+        #expect(seenAtDone.value == true)
+    }
+
+    @Test
+    func programStatus_clearsOnDestroyRemoteDropAndShellReturn() {
+        let local = Pane(projectPath: "/", projectID: UUID())
+        local.applyForegroundRefresh(name: "agy", foregroundPID: 42, foregroundIsShell: false, terminalInputIsRaw: true)
+        local.applyProgramStatus([.init(state: .blocked, kind: .question, app: "antigravity")])
+        #expect(local.awaitingInput)
+        local.applyForegroundRefresh(name: shellName(), foregroundPID: 10, foregroundIsShell: true, terminalInputIsRaw: false)
+        #expect(!local.awaitingInput)
+
+        let tornDown = Pane(projectPath: "/", projectID: UUID())
+        tornDown.applyProgramStatus([.init(state: .working, app: "antigravity")])
+        tornDown.destroySurface()
+        #expect(tornDown.executionState == .idle)
+        #expect(!tornDown.awaitingInput)
+
+        let remote = Pane(projectPath: "dev@box:/work", projectID: UUID())
+        remote.applyProgramStatus([.init(state: .blocked, kind: .permission, app: "antigravity")])
+        #expect(remote.awaitingInput)
+        remote.remoteLinkDidStop()
+        #expect(!remote.awaitingInput)
+        #expect(remote.executionState == .idle)
+
+        let mirror = Pane(mirroring: local)
+        #expect(!mirror.applyProgramStatus([.init(state: .working, app: "antigravity")]))
+        #expect(mirror.executionState == .idle)
+    }
+
     @Test
     func commandFinishedFromIdle_staysIdle() {
         // Shell integration emits OSC 133;D on every precmd, including empty

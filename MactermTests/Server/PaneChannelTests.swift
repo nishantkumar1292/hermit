@@ -104,6 +104,61 @@ struct PaneChannelTests {
         var unknown = MessagePackWriter()
         MactermProtocol.PaneMessage(t: "from.a.later.build", a: nil).encode(to: &unknown)
         #expect(PaneChannelEvent(ProtocolFrame(channel: 3, kind: .msg, body: unknown.data)) == .other("from.a.later.build"))
+
+        let program = MactermProtocol.ProgramStatus(records: [
+            .init(id: "", state: .working, app: "antigravity"),
+            .init(id: "sub", state: .blocked, kind: .permission, msg: "Allow edit?"),
+        ])
+        var programWriter = MessagePackWriter()
+        MactermProtocol.PaneMessage(program).encode(to: &programWriter)
+        let programFrame = ProtocolFrame(channel: 3, kind: .msg, body: programWriter.data)
+        #expect(PaneChannelEvent(programFrame) == .programStatus(program))
+    }
+
+    @Test
+    func an_unattached_channel_receives_osc7501_program_status_without_output() async throws {
+        try await withServer { server in
+            let connection = try await server.connect()
+            defer { connection.close() }
+            let id = "chan-7501-\(UInt32.random(in: 0 ... .max))"
+            let script = """
+            printf '\\033]7501;state=working:app=antigravity\\007'
+            sleep 0.1
+            printf '\\033]7501;state=blocked:kind=permission:app=antigravity\\007'
+            sleep 0.1
+            printf '\\033]7501;state=done:app=antigravity\\007'
+            sleep 30
+            """
+            _ = try await connection.call(
+                MactermProtocol.SessionCreate.self,
+                Self.args(id: id, command: ["/bin/sh", "-c", script])
+            )
+            // Open without sending `Attach`: receives `program_status` messages
+            // and zero raw terminal output bytes.
+            let channel = try await connection.openChannel(session: id)
+            var iterator = channel.events.makeAsyncIterator()
+            var seenStates: [MactermProtocol.ProgramState] = []
+            var sawOutput = false
+            while seenStates.last != .done {
+                guard let event = await iterator.next() else {
+                    Issue.record("channel ended before done")
+                    break
+                }
+                switch event {
+                case .output:
+                    sawOutput = true
+                case let .programStatus(status):
+                    if let first = status.records.first {
+                        seenStates.append(first.state)
+                    }
+                default:
+                    break
+                }
+            }
+            #expect(!sawOutput)
+            #expect(seenStates.contains(.done))
+            await channel.close()
+        }
     }
 
     private static func args(id: String, command: [String]) -> MactermProtocol.SessionCreate.Args {

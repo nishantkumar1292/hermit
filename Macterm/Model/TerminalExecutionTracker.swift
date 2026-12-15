@@ -20,6 +20,74 @@ enum TerminalProgressReport: Equatable {
     case failed
 }
 
+/// The execution state derived from a pane's OSC 7501 program status records.
+enum TerminalProgramExecution: Equatable {
+    /// No active OSC 7501 records own the pane.
+    case none
+    /// Program reports idle, or blocked with no working record.
+    case idle
+    /// At least one record reports active work.
+    case working
+    /// Program reports completed work with no active or error record.
+    case done
+    /// Program reports an error with no active record.
+    case error
+}
+
+/// Reduction of a pane's OSC 7501 records (`MactermProtocol.ProgramRecord`)
+/// into the two values the pane tracks: its execution signal and whether a
+/// record waits for user input (`blocked`).
+struct TerminalProgramStatusSummary: Equatable {
+    let execution: TerminalProgramExecution
+    let awaitingInput: Bool
+
+    static let none = Self(execution: .none, awaitingInput: false)
+
+    init(execution: TerminalProgramExecution, awaitingInput: Bool) {
+        self.execution = execution
+        self.awaitingInput = awaitingInput
+    }
+
+    init(records: [MactermProtocol.ProgramRecord]) {
+        var hasBlocked = false
+        var hasWorking = false
+        var hasError = false
+        var hasDone = false
+        var hasIdle = false
+        for record in records {
+            switch record.state {
+            case .blocked: hasBlocked = true
+            case .working: hasWorking = true
+            case .error: hasError = true
+            case .done: hasDone = true
+            case .idle: hasIdle = true
+            case .unknown: break
+            }
+        }
+        awaitingInput = hasBlocked
+        if hasWorking {
+            execution = .working
+        } else if hasBlocked {
+            execution = .idle
+        } else if hasError {
+            execution = .error
+        } else if hasDone {
+            execution = .done
+        } else if hasIdle {
+            execution = .idle
+        } else {
+            execution = .none
+        }
+    }
+}
+
+/// Result of applying an OSC 7501 execution transition to the tracker.
+struct TerminalProgramStatusUpdate: Equatable {
+    let state: TerminalExecutionState
+    let failed: Bool
+    let runEnded: Bool
+}
+
 private struct ForegroundProcessKey: Equatable {
     let name: String
     let pid: pid_t?
@@ -36,6 +104,7 @@ private enum TerminalExecutionSource: Equatable {
     case foreground
     case activity(Date)
     case progress
+    case programStatus
 }
 
 /// Single source of truth for the two activity timings that must agree: how
@@ -128,6 +197,15 @@ struct TerminalExecutionTracker {
     /// this, so it keeps exactly today's foreground behavior.
     private var shellIsAtPrompt = false
 
+    /// Latest reduced OSC 7501 execution state for this pane. When not `.none`,
+    /// the program reports its own status explicitly and owns execution state
+    /// over OSC 9;4 and output-activity heuristics.
+    private var programExecution: TerminalProgramExecution = .none
+
+    var hasActiveProgramStatus: Bool {
+        programExecution != .none
+    }
+
     var isActivitySourced: Bool {
         if case .activity = runningSource { return true }
         return false
@@ -180,7 +258,71 @@ struct TerminalExecutionTracker {
         pendingOutputStart = allowInPlaceOutputStart ? .armed(date) : nil
     }
 
+    mutating func applyProgramStatus(
+        _ next: TerminalProgramExecution,
+        currentState: TerminalExecutionState
+    ) -> TerminalProgramStatusUpdate {
+        let previous = programExecution
+        programExecution = next
+        pendingOutputStart = nil
+        blankSubmissionAt = nil
+        if next != .none {
+            progressQuiesced = nil
+            pendingProgressQuiesce = false
+            lastOutputRows = nil
+        }
+
+        switch next {
+        case .working:
+            shellIsAtPrompt = false
+            runningSource = .programStatus
+            return TerminalProgramStatusUpdate(state: .running, failed: false, runEnded: false)
+
+        case .done:
+            if runningSource == .programStatus { runningSource = nil }
+            // Only publish a completion on a live transition into `.done`.
+            // A pre-existing `.done` record on initial channel connect
+            // (`previous == .none`) or a repeated `.done` (`previous == .done`)
+            // must not flash a dot on an already-acknowledged pane.
+            if currentState == .running || (previous != .none && previous != .done) {
+                runningSource = nil
+                return TerminalProgramStatusUpdate(state: .done, failed: false, runEnded: true)
+            }
+            return TerminalProgramStatusUpdate(state: currentState, failed: false, runEnded: false)
+
+        case .error:
+            if runningSource == .programStatus { runningSource = nil }
+            if currentState == .running || (previous != .none && previous != .error) {
+                runningSource = nil
+                return TerminalProgramStatusUpdate(state: .done, failed: true, runEnded: true)
+            }
+            return TerminalProgramStatusUpdate(state: currentState, failed: false, runEnded: false)
+
+        case .idle:
+            // Program explicitly reports resting (or blocked waiting for input):
+            // stop any startup foreground, activity, or programStatus spinner
+            // without flashing a completion dot.
+            runningSource = nil
+            if currentState == .running {
+                return TerminalProgramStatusUpdate(state: .idle, failed: false, runEnded: false)
+            }
+            return TerminalProgramStatusUpdate(state: currentState, failed: false, runEnded: false)
+
+        case .none:
+            if runningSource == .programStatus {
+                runningSource = nil
+                return TerminalProgramStatusUpdate(state: .idle, failed: false, runEnded: false)
+            }
+            return TerminalProgramStatusUpdate(state: currentState, failed: false, runEnded: false)
+        }
+    }
+
+    mutating func clearProgramStatus(currentState: TerminalExecutionState) -> TerminalExecutionState {
+        applyProgramStatus(.none, currentState: currentState).state
+    }
+
     mutating func markProgressStarted(currentState: TerminalExecutionState) -> TerminalExecutionState {
+        guard !hasActiveProgramStatus else { return currentState }
         pendingOutputStart = nil
         blankSubmissionAt = nil
         // A program reporting progress is positive evidence that work is
@@ -196,6 +338,7 @@ struct TerminalExecutionTracker {
         // empty Return. Always cancel its submission candidate, but only show a
         // completion when a command was genuinely running.
         pendingOutputStart = nil
+        programExecution = .none
         // Rebase row growth even when the completion lands while idle: a fast
         // command's output can be dropped by the heartbeat throttle, so the
         // next emitted heartbeat carries its growth AFTER this edge and must
@@ -217,7 +360,17 @@ struct TerminalExecutionTracker {
         return .done
     }
 
-    mutating func markProgressFinished(currentState: TerminalExecutionState) -> TerminalExecutionState {
+    mutating func markProgressFinished(
+        failed: Bool = false,
+        currentState: TerminalExecutionState
+    ) -> TerminalExecutionState {
+        guard !hasActiveProgramStatus else { return currentState }
+        // REMOVE and PAUSE end only a run that OSC 9;4 started. Programs such
+        // as Antigravity emit PAUSE/REMOVE for attention states without
+        // emitting SET/INDETERMINATE for work; letting those clear or quiesce
+        // an unrelated run blocks activity tracking for the rest of the turn.
+        // ERROR still ends any active run as a failure.
+        if !failed, runningSource != .progress { return currentState }
         pendingOutputStart = nil
         blankSubmissionAt = nil
         guard hasUserInteraction || runningSource == .progress else { return currentState }
@@ -236,8 +389,9 @@ struct TerminalExecutionTracker {
     ) -> TerminalExecutionState {
         // Output may start an idle, interacted-with pane or sustain an
         // activity-owned run. It must not resurrect `.done`, override explicit
-        // progress, or demote a canonical foreground command into a run that
-        // quiet-settles while its process is still alive.
+        // progress or OSC 7501 program status, or demote a canonical foreground
+        // command into a run that quiet-settles while its process is still alive.
+        guard !hasActiveProgramStatus else { return currentState }
         guard currentState != .done else { return currentState }
         guard !shouldSuppressOutputStart(at: date, currentState: currentState) else { return currentState }
         guard runningSource != .progress else { return currentState }
@@ -259,6 +413,7 @@ struct TerminalExecutionTracker {
         at date: Date,
         currentState: TerminalExecutionState
     ) -> TerminalExecutionState {
+        guard !hasActiveProgramStatus else { return currentState }
         let grew = lastOutputRows.map { totalRows > $0 } ?? false
         lastOutputRows = totalRows
         if grew {
@@ -380,14 +535,20 @@ struct TerminalExecutionTracker {
         // foreground command, regardless of whether it was later demoted to
         // activity ownership by a canonical→raw transition.
         if newKey == nil {
+            if foregroundIsShell {
+                programExecution = .none
+            } else if hasActiveProgramStatus {
+                return currentState
+            }
             guard changed, currentState == .running else { return currentState }
             runningSource = nil
             return .done
         }
 
-        // Explicit progress owns state while active. Startup foreground noise
-        // remains ignored until the pane has received trusted input.
-        if runningSource == .progress { return currentState }
+        // Explicit progress and OSC 7501 program status own state while active.
+        // Startup foreground noise remains ignored until the pane has received
+        // trusted input.
+        if runningSource == .progress || hasActiveProgramStatus { return currentState }
         guard hasUserInteraction else { return currentState }
 
         if terminalInputIsRaw {

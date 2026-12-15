@@ -254,6 +254,23 @@ final class RemoteHosts {
         }
     }
 
+    /// Opens an unattached pane channel on an already-connected host link, or
+    /// returns nil when no v2 server link is up. It never asks for a login and
+    /// never opens a new ssh connection.
+    func openChannel(session: String, destination: String) async -> PaneChannel? {
+        guard case let .ready(_, link) = hosts[destination] else { return nil }
+        do {
+            return try await LocalSessions.openBounded(session: session, over: link.connection)
+        } catch let ProtocolControlError.errorResponse(info)
+            where info.code == "not_found" || info.code == "starting"
+        {
+            return nil
+        } catch {
+            logger.info("remote channel \(session, privacy: .public) not opened: \(String(describing: error), privacy: .public)")
+            return nil
+        }
+    }
+
     /// Install the server on a host where the user declined it, after the
     /// user's click. New panes then get sessions; a plain shell stays plain.
     func installServer(_ destination: String) async throws {

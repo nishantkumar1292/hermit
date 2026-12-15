@@ -91,6 +91,34 @@ actor LocalSessions {
         _ = try? await connected()
     }
 
+    /// Opens an unattached pane channel for `name`, or nil when the session or
+    /// server cannot be reached. The caller owns the channel and must call
+    /// `close()` when done.
+    func openChannel(_ name: String) async -> PaneChannel? {
+        do {
+            return try await openChannelThrowing(name)
+        } catch let ProtocolControlError.errorResponse(info)
+            where info.code == "not_found" || info.code == "starting"
+        {
+            return nil
+        } catch {
+            logger.warning("open channel \(name, privacy: .public) failed: \(String(describing: error), privacy: .public)")
+            return nil
+        }
+    }
+
+    private func openChannelThrowing(_ name: String) async throws -> PaneChannel {
+        let connection = try await connected()
+        do {
+            return try await Self.openBounded(session: name, over: connection)
+        } catch ServerClientError.disconnected {
+            // The server exited while idle: one new connection.
+            drop(connection)
+            let next = try await connected()
+            return try await Self.openBounded(session: name, over: next)
+        }
+    }
+
     private func call<M: ProtocolMethod>(_ method: M.Type, _ args: M.Args) async throws -> M.Result {
         let connection = try await connected()
         do {
@@ -100,6 +128,37 @@ actor LocalSessions {
             drop(connection)
             let next = try await connected()
             return try await Self.bounded { try await next.call(method, args) }
+        }
+    }
+
+    /// Opens a pane channel on `connection` within `requestTimeout`. If the
+    /// timeout wins and the channel opens later, this closes the late channel
+    /// so no server slot leaks.
+    static func openBounded(session: String, over connection: ServerConnection) async throws -> PaneChannel {
+        let answered = OSAllocatedUnfairLock(initialState: false)
+        return try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<PaneChannel, Error>) in
+            func claim() -> Bool {
+                answered.withLock { done in
+                    defer { done = true }
+                    return !done
+                }
+            }
+            Task {
+                do {
+                    let channel = try await connection.openChannel(session: session)
+                    if claim() {
+                        continuation.resume(returning: channel)
+                    } else {
+                        await channel.close()
+                    }
+                } catch {
+                    if claim() { continuation.resume(throwing: error) }
+                }
+            }
+            Task {
+                try? await Task.sleep(for: requestTimeout)
+                if claim() { continuation.resume(throwing: ServerClientError.noAnswer) }
+            }
         }
     }
 

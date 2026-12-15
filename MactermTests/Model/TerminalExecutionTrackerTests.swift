@@ -558,4 +558,152 @@ struct TerminalExecutionTrackerTests {
         state = tracker.markOutputActivity(totalRows: 20, at: start.addingTimeInterval(0.5), currentState: state)
         #expect(state == .idle)
     }
+
+    // MARK: - OSC 7501 program status
+
+    @Test
+    func programStatusSummary_reducesRecordsByPrecedence() {
+        #expect(TerminalProgramStatusSummary(records: []) == .none)
+        #expect(TerminalProgramStatusSummary(records: [.init(state: .unknown)]) == .none)
+        #expect(
+            TerminalProgramStatusSummary(records: [.init(state: .idle)])
+                == .init(execution: .idle, awaitingInput: false)
+        )
+        #expect(
+            TerminalProgramStatusSummary(records: [.init(state: .working)])
+                == .init(execution: .working, awaitingInput: false)
+        )
+        #expect(
+            TerminalProgramStatusSummary(records: [.init(state: .blocked, kind: .permission)])
+                == .init(execution: .idle, awaitingInput: true)
+        )
+        #expect(
+            TerminalProgramStatusSummary(records: [
+                .init(id: "", state: .working),
+                .init(id: "worker-1", state: .blocked, kind: .permission),
+            ]) == .init(execution: .working, awaitingInput: true)
+        )
+        #expect(
+            TerminalProgramStatusSummary(records: [.init(state: .done), .init(state: .error)])
+                == .init(execution: .error, awaitingInput: false)
+        )
+        #expect(
+            TerminalProgramStatusSummary(records: [.init(state: .idle), .init(state: .done)])
+                == .init(execution: .done, awaitingInput: false)
+        )
+    }
+
+    @Test
+    func programStatus_workingStartsWithoutPriorInteractionAndDoesNotQuietSettle() {
+        var tracker = TerminalExecutionTracker()
+        let start = Date(timeIntervalSince1970: 100)
+
+        let update = tracker.applyProgramStatus(.working, currentState: .idle)
+        #expect(update == .init(state: .running, failed: false, runEnded: false))
+        #expect(tracker.hasActiveProgramStatus)
+
+        // Quiet periods, raw foreground polls, unresolved polls, and OSC 9;4
+        // PAUSE/REMOVE must not cancel or demote a program-status run.
+        var state = tracker.settleIfQuiet(now: start.addingTimeInterval(300), quietInterval: 3, currentState: update.state)
+        #expect(state == .running)
+        state = tracker.refreshForeground(
+            name: nil, pid: nil, foregroundIsShell: false, terminalInputIsRaw: false,
+            at: start.addingTimeInterval(1), currentState: state
+        )
+        #expect(state == .running)
+        state = tracker.refreshForeground(
+            name: "agy", pid: 42, foregroundIsShell: false, terminalInputIsRaw: true,
+            at: start.addingTimeInterval(2), currentState: state
+        )
+        #expect(state == .running)
+        state = tracker.markProgressFinished(failed: false, currentState: state)
+        #expect(state == .running)
+        state = tracker.markOutputActivity(totalRows: 40, at: start.addingTimeInterval(3), currentState: state)
+        state = tracker.settleIfQuiet(now: start.addingTimeInterval(30), quietInterval: 3, currentState: state)
+        #expect(state == .running)
+
+        let done = tracker.applyProgramStatus(.done, currentState: state)
+        #expect(done == .init(state: .done, failed: false, runEnded: true))
+    }
+
+    @Test
+    func programStatus_initialOrRepeatedDoneDoesNotFlashDot() {
+        var tracker = TerminalExecutionTracker()
+        // Pre-existing `.done` delivered on initial channel connect after a
+        // relaunch must not flash a dot on an already-idle pane.
+        let initial = tracker.applyProgramStatus(.done, currentState: .idle)
+        #expect(initial == .init(state: .idle, failed: false, runEnded: false))
+
+        // Repeated `.done` after user acknowledged stays idle.
+        let repeated = tracker.applyProgramStatus(.done, currentState: .idle)
+        #expect(repeated == .init(state: .idle, failed: false, runEnded: false))
+
+        // Live transition from `.idle` to `.error` still fires failure.
+        _ = tracker.applyProgramStatus(.idle, currentState: .idle)
+        let failed = tracker.applyProgramStatus(.error, currentState: .idle)
+        #expect(failed == .init(state: .done, failed: true, runEnded: true))
+    }
+
+    @Test
+    func programStatus_idleStopsStartupForegroundSpinnerWithoutFlashingDone() {
+        var tracker = TerminalExecutionTracker()
+        tracker.recordUserInteraction()
+        let started = tracker.refreshForeground(
+            name: "agy", pid: 42, foregroundIsShell: false, terminalInputIsRaw: false, currentState: .idle
+        )
+        #expect(started == .running)
+
+        let landed = tracker.applyProgramStatus(.idle, currentState: started)
+        #expect(landed == .init(state: .idle, failed: false, runEnded: false))
+
+        // Output while explicitly idle must not flash a spinner.
+        var state = tracker.markOutputActivity(totalRows: 10, at: Date(timeIntervalSince1970: 1), currentState: landed.state)
+        state = tracker.markOutputActivity(totalRows: 50, at: Date(timeIntervalSince1970: 2), currentState: state)
+        #expect(state == .idle)
+    }
+
+    @Test
+    func programStatus_shellReturnAndClearReleaseOwnership() {
+        var tracker = TerminalExecutionTracker()
+        let working = tracker.applyProgramStatus(.working, currentState: .idle)
+        #expect(working.state == .running)
+
+        let cleared = tracker.applyProgramStatus(.none, currentState: working.state)
+        #expect(cleared == .init(state: .idle, failed: false, runEnded: false))
+        #expect(!tracker.hasActiveProgramStatus)
+
+        let workingAgain = tracker.applyProgramStatus(.working, currentState: .idle)
+        _ = tracker.refreshForeground(
+            name: "agy", pid: 42, foregroundIsShell: false, terminalInputIsRaw: true, currentState: workingAgain.state
+        )
+        let backAtShell = tracker.refreshForeground(
+            name: "zsh", pid: 10, foregroundIsShell: true, terminalInputIsRaw: false, currentState: workingAgain.state
+        )
+        #expect(backAtShell == .done)
+        #expect(!tracker.hasActiveProgramStatus)
+    }
+
+    @Test
+    func nonFailedProgressFinishDoesNotStopOrQuiesceActivityRun() {
+        var tracker = TerminalExecutionTracker()
+        let start = Date(timeIntervalSince1970: 100)
+        tracker.recordUserInteraction()
+        _ = tracker.refreshForeground(
+            name: "agy", pid: 42, foregroundIsShell: false, terminalInputIsRaw: true, at: start, currentState: .idle
+        )
+        var state = tracker.markTerminalActivity(at: start, currentState: .idle)
+        #expect(state == .running)
+
+        // Stray OSC 9;4 PAUSE/REMOVE without an OSC 9;4 start must neither end
+        // the activity run nor quiesce the foreground pid.
+        state = tracker.markProgressFinished(failed: false, currentState: state)
+        #expect(state == .running)
+
+        // Even if the run later settles and acknowledges, future output still
+        // starts normally because the pid was not quiesced.
+        state = tracker.settleIfQuiet(now: start.addingTimeInterval(4), quietInterval: 3, currentState: state)
+        #expect(state == .done)
+        state = tracker.markTerminalActivity(at: start.addingTimeInterval(5), currentState: .idle)
+        #expect(state == .running)
+    }
 }
