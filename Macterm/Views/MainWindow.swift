@@ -313,6 +313,11 @@ struct MainWindow: View {
             onDismiss: { appState.restoreFocusToActivePane() },
             content: { AgentHandoffSheet(request: $0) }
         )
+        .sheet(
+            isPresented: $windowState.showAgentTools,
+            onDismiss: { appState.restoreFocusToActivePane() },
+            content: { AgentToolsSheet() }
+        )
         .sheet(isPresented: $windowState.isNewRemoteProjectSheetPresented) {
             NewRemoteProjectSheet()
         }

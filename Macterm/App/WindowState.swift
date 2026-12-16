@@ -167,6 +167,7 @@ final class WindowState: Identifiable {
     /// Manager adding an entry.
     var passwordEditor: PasswordEditorRequest?
     var agentHandoff: AgentHandoff?
+    var showAgentTools = false
 
     init(activeProjectID: UUID? = nil, sidebarWidth: Double? = nil) {
         self.activeProjectID = activeProjectID

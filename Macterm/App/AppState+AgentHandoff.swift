@@ -120,4 +120,16 @@ extension AppState {
         saveWorkspaces()
         return true
     }
+
+    func shareNewAgentTools() async {
+        let preferences = Preferences.shared
+        guard let names = preferences.agentToolNames else { return }
+        do {
+            let updated = try await AgentTools.shared.shareNew(since: Set(names))
+            guard updated.count != names.count, preferences.agentToolNames == names else { return }
+            preferences.agentToolNames = updated.sorted()
+        } catch {
+            presentToast(String(localized: "Cannot share some tools. Open Share Agent Tools to check the settings."))
+        }
+    }
 }

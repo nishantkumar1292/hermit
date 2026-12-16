@@ -370,6 +370,11 @@ final class Preferences {
         didSet { Keys.limitAgentWidth.write(limitAgentWidth, to: defaults) }
     }
 
+    /// Nil turns automatic sharing off. Keep only the names that the user already reviewed.
+    var agentToolNames: [String]? {
+        didSet { defaults.set(agentToolNames, forKey: Keys.agentToolNames) }
+    }
+
     // MARK: - Sidebar icons
 
     var projectIconSymbol: String {
@@ -1036,6 +1041,7 @@ final class Preferences {
         }
         activeProjectID = Keys.activeProjectID.readStored(defaults).flatMap(UUID.init)
         limitAgentWidth = Keys.limitAgentWidth.read(defaults)
+        agentToolNames = defaults.stringArray(forKey: Keys.agentToolNames)
         projectIconSymbol = Keys.projectIconSymbol.read(defaults)
         tabIconSymbol = Keys.tabIconSymbol.read(defaults)
         sidebarIconSize = Keys.sidebarIconSize.read(defaults)
@@ -1235,6 +1241,7 @@ final class Preferences {
         /// Stored as the UUID string; absent means no selection.
         static let activeProjectID = PreferenceStorageKey("macterm.activeProjectID", default: "")
         static let limitAgentWidth = PreferenceStorageKey("macterm.terminal.limitAgentWidth", default: true)
+        static let agentToolNames = "macterm.agentTools.reviewedNames"
         static let projectIconSymbol = PreferenceStorageKey("macterm.sidebar.projectIcon", default: "folder")
         static let tabIconSymbol = PreferenceStorageKey("macterm.sidebar.tabIcon", default: "terminal")
         static let sidebarIconSize = PreferenceStorageKey("macterm.sidebar.iconSize", default: SidebarIconSize.medium)

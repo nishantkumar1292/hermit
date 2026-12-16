@@ -585,6 +585,7 @@ private struct GeneralSettings: View {
     @State private var reconnectRemotePanes: Bool = Preferences.shared.reconnectRemotePanes
     @State private var textFilePlacement: TextFilePlacement = Preferences.shared.textFilePlacement
     @State private var appLanguage: String? = Preferences.shared.appLanguage
+    @State private var showAgentTools = false
 
     /// The text file types that Set Macterm as Default App sets, and the ones whose default
     /// app is another app. Read again on activation, because Finder's Get Info
@@ -697,6 +698,13 @@ private struct GeneralSettings: View {
                     .menuIndicator(.hidden)
                     .fixedSize()
                     .help("Add a config file")
+                }
+            }
+
+            Section("Coding Agents") {
+                LabeledContent("Skills and MCP servers") {
+                    Button(AppCommand.shareAgentTools.title) { showAgentTools = true }
+                        .sheet(isPresented: $showAgentTools) { AgentToolsSheet() }
                 }
             }
 

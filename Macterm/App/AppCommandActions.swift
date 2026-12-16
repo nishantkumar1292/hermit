@@ -196,6 +196,9 @@ extension AppCommand {
                 NSPasteboard.general.clearContents()
                 NSPasteboard.general.setString(sessionName, forType: .string)
             }
+        case .shareAgentTools:
+            guard let window = ctx.appState.keyWindow else { return nil }
+            return { window.showAgentTools = true }
         case .continueWithAgent:
             guard let window = ctx.appState.keyWindow, let projectID = window.activeProjectID,
                   let tab = ctx.appState.selectedTab(for: projectID, in: window),
