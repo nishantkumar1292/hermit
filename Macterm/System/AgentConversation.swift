@@ -67,12 +67,7 @@ enum AgentConversation {
         }
         guard ids.count <= 1 else { return [] }
         if let id = ids.first {
-            let rows = SQLiteReadOnlyStore.query(
-                databasePath: home + "/state_5.sqlite",
-                sql: "SELECT rollout_path FROM threads WHERE id = ? AND archived = 0 LIMIT 1",
-                bindings: [id]
-            )
-            guard let path = rows.first?["rollout_path"], path.hasSuffix("-\(id).jsonl") else { return [] }
+            guard let path = codexThread(id: id, home: home)?.path else { return [] }
             candidates.insert(path)
         }
         return candidates.filter { path in
@@ -82,7 +77,27 @@ enum AgentConversation {
         }
     }
 
-    static func readTranscript(path: String, kind: ResumableAgentKind) -> String? {
+    /// A shared Codex server can have many files open. Use only the thread
+    /// that the pane names. Never search for the latest file in a project.
+    static func codexThread(id: String, home: String) -> (path: String, directory: String)? {
+        guard UUID(uuidString: id) != nil else { return nil }
+        let rows = SQLiteReadOnlyStore.query(
+            databasePath: home + "/state_5.sqlite",
+            sql: "SELECT rollout_path, cwd FROM threads WHERE id = ? AND archived = 0 LIMIT 1",
+            bindings: [id]
+        )
+        guard let row = rows.first, let rawPath = row["rollout_path"], let directory = row["cwd"] else { return nil }
+        let url = URL(fileURLWithPath: rawPath).standardizedFileURL
+        let path = url.path
+        guard path.hasPrefix(home + "/sessions/"), path.hasSuffix("-\(id).jsonl"),
+              url.lastPathComponent.hasPrefix("rollout-"),
+              url.resolvingSymlinksInPath().path == path,
+              (try? FileManager.default.attributesOfItem(atPath: path)[.type] as? FileAttributeType) == .typeRegular
+        else { return nil }
+        return (path, directory)
+    }
+
+    static func transcriptTail(path: String) -> (data: Data, partial: Bool)? {
         guard let handle = try? FileHandle(forReadingFrom: URL(fileURLWithPath: path)) else { return nil }
         defer { try? handle.close() }
         guard let end = try? handle.seekToEnd() else { return nil }
@@ -91,10 +106,15 @@ enum AgentConversation {
         guard (try? handle.seek(toOffset: start)) != nil,
               let data = try? handle.read(upToCount: Int(limit)), !data.isEmpty
         else { return nil }
+        return (data, start > 0)
+    }
+
+    static func readTranscript(path: String, kind: ResumableAgentKind) -> String? {
+        guard let (data, partial) = transcriptTail(path: path) else { return nil }
         var messages: [String] = []
         var remaining = 24000
-        var omitted = start > 0
-        for line in data.split(separator: 10).dropFirst(start > 0 ? 1 : 0).reversed() {
+        var omitted = partial
+        for line in data.split(separator: 10).dropFirst(partial ? 1 : 0).reversed() {
             guard let record = (try? JSONSerialization.jsonObject(with: line)) as? [String: Any],
                   let message = message(record, kind: kind)
             else { continue }
@@ -118,27 +138,30 @@ enum AgentConversation {
         }.joined(separator: "\n")
     }
 
+    static func codexMessage(_ record: [String: Any]) -> (role: String, text: String?)? {
+        guard record["type"] as? String == "event_msg", let payload = record["payload"] as? [String: Any] else { return nil }
+        if payload["type"] as? String == "item_completed", let item = payload["item"] as? [String: Any] {
+            switch item["type"] as? String {
+            case "UserMessage": return ("User", textBlocks(item["content"]))
+            case "AgentMessage": return ("Assistant", textBlocks(item["content"]))
+            default: return nil
+            }
+        }
+        switch payload["type"] as? String {
+        case "user_message": return ("User", payload["message"] as? String)
+        case "agent_message": return ("Assistant", payload["message"] as? String)
+        default: return nil
+        }
+    }
+
     private static func message(_ record: [String: Any], kind: ResumableAgentKind) -> String? {
         let role: String
         var content: String?
         switch kind {
         case .codex:
-            guard record["type"] as? String == "event_msg", let payload = record["payload"] as? [String: Any] else { return nil }
-            if payload["type"] as? String == "item_completed", let item = payload["item"] as? [String: Any] {
-                switch item["type"] as? String {
-                case "UserMessage": role = "User"
-                case "AgentMessage": role = "Assistant"
-                default: return nil
-                }
-                content = textBlocks(item["content"])
-            } else {
-                switch payload["type"] as? String {
-                case "user_message": role = "User"
-                case "agent_message": role = "Assistant"
-                default: return nil
-                }
-                content = payload["message"] as? String
-            }
+            guard let message = codexMessage(record) else { return nil }
+            role = message.role
+            content = message.text
         case .antigravity:
             content = record["content"] as? String
             switch (record["type"] as? String, record["source"] as? String) {

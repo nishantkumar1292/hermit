@@ -265,6 +265,7 @@ final class GhosttyTerminalNSView: NSView {
     func surfaceDidOutputActivity(total: UInt64, offset _: UInt64, len _: UInt64) {
         if claimReadiness.noteOutput() { onSurfaceSized?() }
         onOutputActivity?(total)
+        if codexThreadID != nil, window?.isVisible == true { refreshCodexLinks() }
     }
 
     func surfaceDidReceiveUnknownAPC(_ payload: String) {
@@ -890,6 +891,7 @@ final class GhosttyTerminalNSView: NSView {
 
     func destroySurface() {
         isDestroyed = true
+        codexThreadID = nil
         clearCommandSubmissionEvidence()
         // The selection dies with the surface; the mode must not outlive it.
         copyMode.reset()
@@ -997,6 +999,8 @@ final class GhosttyTerminalNSView: NSView {
         }
         windowObservers = [backing, screen, occlusion]
         syncOcclusion()
+        // The reply can arrive while another tab is visible.
+        refreshCodexLinks()
     }
 
     override func setFrameSize(_ newSize: NSSize) {
@@ -1470,12 +1474,50 @@ final class GhosttyTerminalNSView: NSView {
 
     // MARK: - Mouse
 
+    var codexThreadID: String? {
+        didSet {
+            guard oldValue != codexThreadID else { return }
+            codexLinkRefresh?.cancel()
+            codexLinkRefresh = nil
+            reportPress = nil
+            codexLinks = CodexDocumentLinks()
+            refreshCodexLinks()
+        }
+    }
+
+    private var codexLinks = CodexDocumentLinks()
+    private var codexLinkRefresh: Task<Void, Never>?
+    private var reportPress: (event: NSEvent, url: URL)?
+
+    /// Keep SQLite and Markdown off the input path. Combine bursts of output.
+    private func refreshCodexLinks() {
+        guard let id = codexThreadID, codexLinkRefresh == nil else { return }
+        codexLinkRefresh = Task { [weak self, previous = codexLinks] in
+            try? await Task.sleep(for: .milliseconds(300))
+            guard !Task.isCancelled else { return }
+            let links = await Task.detached(priority: .utility) {
+                CodexDocumentLinks.load(threadID: id, previous: previous)
+            }.value
+            guard !Task.isCancelled, let self, codexThreadID == id else { return }
+            codexLinks = links
+            codexLinkRefresh = nil
+        }
+    }
+
+    private func codexDocument(at point: NSPoint) -> URL? {
+        guard !copyMode.isActive, !codexLinks.isEmpty, let surface, ghostty_surface_mouse_captured(surface),
+              let text = clickedRow(at: point)
+        else { return nil }
+        return codexLinks.destination(row: text.row, suffix: text.suffix)
+    }
+
     private func mousePoint(from event: NSEvent) -> NSPoint {
         let local = convert(event.locationInWindow, from: nil)
         return NSPoint(x: local.x, y: bounds.height - local.y)
     }
 
     override func mouseDown(with event: NSEvent) {
+        reportPress = nil
         onInteraction?()
         guard let surface else { return }
         window?.makeFirstResponder(self)
@@ -1483,6 +1525,12 @@ final class GhosttyTerminalNSView: NSView {
         onFocus?()
         let pt = mousePoint(from: event)
         ghostty_surface_mouse_pos(surface, pt.x, pt.y, mods(event))
+        if event.clickCount == 1, event.modifierFlags.isDisjoint(with: [.control, .option, .shift]),
+           let url = codexDocument(at: pt), CodexDocumentLinks.report(url) != nil
+        {
+            reportPress = (event, url)
+            return
+        }
         _ = ghostty_surface_mouse_button(surface, GHOSTTY_MOUSE_PRESS, GHOSTTY_MOUSE_LEFT, mods(event))
     }
 
@@ -1491,6 +1539,15 @@ final class GhosttyTerminalNSView: NSView {
         prevPressureStage = 0
         guard let surface else { return }
         let pt = mousePoint(from: event)
+        if let press = reportPress {
+            reportPress = nil
+            guard codexDocument(at: pt) == press.url, let file = CodexDocumentLinks.report(press.url),
+                  let web = URL(string: "https://example.com"),
+                  let browser = NSWorkspace.shared.urlForApplication(toOpen: web)
+            else { return }
+            NSWorkspace.shared.open([file], withApplicationAt: browser, configuration: NSWorkspace.OpenConfiguration())
+            return
+        }
         ghostty_surface_mouse_pos(surface, pt.x, pt.y, mods(event))
         _ = ghostty_surface_mouse_button(surface, GHOSTTY_MOUSE_RELEASE, GHOSTTY_MOUSE_LEFT, mods(event))
         ghostty_surface_mouse_pressure(surface, 0, 0)
@@ -1499,6 +1556,12 @@ final class GhosttyTerminalNSView: NSView {
     /// A drag belongs to the view the press went to wherever the pointer goes
     /// — over the sidebar, out of the window — so it reports unfiltered.
     override func mouseDragged(with event: NSEvent) {
+        // A drag selects text in Codex. Give it the original press first.
+        if let press = reportPress, let surface {
+            reportPress = nil
+            sendMousePos(press.event)
+            _ = ghostty_surface_mouse_button(surface, GHOSTTY_MOUSE_PRESS, GHOSTTY_MOUSE_LEFT, mods(press.event))
+        }
         sendMousePos(event)
     }
 
@@ -1788,7 +1851,9 @@ final class GhosttyTerminalNSView: NSView {
     // MARK: - Context menu
 
     private func capturedLinkMenu(for event: NSEvent) -> NSMenu? {
-        guard GhosttyApp.shared.rightClickShowsMenu, let link = contextMenuLink(for: event, captured: true) else { return nil }
+        guard GhosttyApp.shared.rightClickShowsMenu,
+              let link = contextMenuLink(for: event, captured: true) ?? codexDocument(at: mousePoint(from: event))?.absoluteString
+        else { return nil }
         contextMenuPoint = convert(event.locationInWindow, from: nil)
         return contextMenu(link: link)
     }
