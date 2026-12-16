@@ -1036,7 +1036,7 @@ enum AgentSessionDiscovery {
         return false
     }
 
-    nonisolated private static func collectAntigravityChildIDs(
+    nonisolated static func collectAntigravityChildIDs(
         brainRoot: String,
         candidateIDs: [String],
         fileManager: FileManager

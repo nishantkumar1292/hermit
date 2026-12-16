@@ -52,6 +52,7 @@ enum AppCommand: String, CaseIterable, Identifiable {
     case movePaneDown
     case copySessionID
     case capturePane
+    case continueWithAgent
     case copyMode
     case readOnlyMode
     case explainOutput
@@ -141,6 +142,7 @@ enum AppCommand: String, CaseIterable, Identifiable {
         case .movePaneDown: "Move Pane Down"
         case .copySessionID: "Copy Session ID"
         case .capturePane: "Capture Pane"
+        case .continueWithAgent: "Continue With…"
         case .copyMode: "Copy Mode"
         case .readOnlyMode: "Read-Only Mode"
         case .explainOutput: "Explain Output"
@@ -215,6 +217,7 @@ enum AppCommand: String, CaseIterable, Identifiable {
              .movePaneDown,
              .copySessionID,
              .capturePane,
+             .continueWithAgent,
              .copyMode,
              .readOnlyMode,
              .explainOutput,
@@ -307,7 +310,8 @@ enum AppCommand: String, CaseIterable, Identifiable {
         case .capturePaletteScreenshot: .capturePaletteScreenshot
         case .applyLayout: .applyLayout
         case .saveLayout: .saveLayout
-        case .newRemoteProject,
+        case .continueWithAgent,
+             .newRemoteProject,
              .newDesktopWidget,
              .removeProject,
              .replaceProjectPathWithCurrentDir,

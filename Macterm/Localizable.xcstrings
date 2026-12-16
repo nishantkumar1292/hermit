@@ -1930,6 +1930,22 @@
         }
       }
     },
+    "Cannot save the handoff. Check the available disk space." : {
+      "localizations" : {
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "인계 내용을 저장할 수 없습니다. 디스크 여유 공간을 확인하십시오."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "无法存储交接内容。请检查可用的磁盘空间。"
+          }
+        }
+      }
+    },
     "Cannot save the screenshot" : {
       "localizations" : {
         "ko" : {
@@ -2646,6 +2662,38 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "不使用服务器继续"
+          }
+        }
+      }
+    },
+    "Continue With…" : {
+      "localizations" : {
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "다음 에이전트로 계속…"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "换用其他智能体继续…"
+          }
+        }
+      }
+    },
+    "Continue with" : {
+      "localizations" : {
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "계속할 에이전트"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "继续使用"
           }
         }
       }
@@ -3933,6 +3981,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "绿色"
+          }
+        }
+      }
+    },
+    "Handoff context" : {
+      "localizations" : {
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "인계할 내용"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "交接上下文"
           }
         }
       }
@@ -7751,6 +7815,22 @@
         }
       }
     },
+    "Recent Messages" : {
+      "localizations" : {
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "최근 메시지"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "最近的消息"
+          }
+        }
+      }
+    },
     "Recent Tab" : {
       "localizations" : {
         "ko" : {
@@ -8070,6 +8150,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "要移除布局文件吗？"
+          }
+        }
+      }
+    },
+    "Remove private information before you send this text to %@. The original tab stays open." : {
+      "localizations" : {
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@에 이 텍스트를 보내기 전에 개인 정보를 제거하십시오. 원래 탭은 열린 상태로 유지됩니다."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "向 %@ 发送此文本前，请移除私人信息。原标签页将保持打开状态。"
           }
         }
       }
@@ -9010,6 +9106,22 @@
         }
       }
     },
+    "Selected Text" : {
+      "localizations" : {
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "선택한 텍스트"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "所选文本"
+          }
+        }
+      }
+    },
     "Send ${key} to ${pane}" : {
       "localizations" : {
         "ko" : {
@@ -9054,6 +9166,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "向窗格发送一个键组合，例如 ctrl+c、escape 或 up。"
+          }
+        }
+      }
+    },
+    "Send to %@" : {
+      "localizations" : {
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@에 보내기"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "发送给 %@"
           }
         }
       }
@@ -10586,6 +10714,22 @@
         }
       }
     },
+    "The source pane or folder changed. Open the handoff again." : {
+      "localizations" : {
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "원래 페인 또는 폴더가 변경되었습니다. 인계 창을 다시 여십시오."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "原窗格或文件夹已更改。请重新打开交接窗口。"
+          }
+        }
+      }
+    },
     "The target contains invisible or line-breaking characters." : {
       "localizations" : {
         "ko" : {
@@ -11537,6 +11681,22 @@
         }
       }
     },
+    "Visible Terminal Text" : {
+      "localizations" : {
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "터미널에 표시된 텍스트"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "终端中可见的文本"
+          }
+        }
+      }
+    },
     "Visual" : {
       "comment" : "Pill on a pane in Vim visual mode",
       "localizations" : {
@@ -11584,6 +11744,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "可视行"
+          }
+        }
+      }
+    },
+    "What should %@ do next? (optional)" : {
+      "localizations" : {
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@에서 다음에 수행할 작업(선택 사항)"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ 接下来应做什么？（可选）"
           }
         }
       }

@@ -1,0 +1,166 @@
+import Foundation
+
+/// A handoff can send text to another provider. Require a unique process
+/// match. A folder and a modification time cannot identify a conversation.
+enum AgentConversation {
+    static func recentText(kind: ResumableAgentKind, foregroundPID: pid_t, directory: String) -> String? {
+        let pids = ProcessInspector.relatedPIDs(forForegroundPID: foregroundPID).filter { pid in
+            AgentIcon.match(comm: ProcessInspector.comm(pid: pid)) { ProcessInspector.argv(pid: pid) } == kind.agentIcon
+        }
+        let home = ProjectPath.currentHome
+        var files = pids.flatMap { ProcessInspector.openFilePaths(pid: $0) }
+        if kind == .claude {
+            let project = AgentSessionDiscovery.encodeClaudeProjectPath(directory)
+            for pid in pids {
+                let context = AgentSessionDiscovery.ProcessContext(kind: kind, pids: [pid], exactOnly: true)
+                if let match = AgentSessionDiscovery.discover(context: context) {
+                    files.append("\(home)/.claude/projects/\(project)/\(match.session.sessionID).jsonl")
+                }
+            }
+        }
+        return recentText(kind: kind, openFiles: files, home: home)
+    }
+
+    static func recentText(kind: ResumableAgentKind, openFiles: [String], home: String) -> String? {
+        let root = URL(fileURLWithPath: home).resolvingSymlinksInPath().path
+        let paths = Set(openFiles.map { URL(fileURLWithPath: $0).resolvingSymlinksInPath().path })
+        let candidates: Set<String>
+        switch kind {
+        case .claude:
+            let prefix = root + "/.claude/projects/"
+            candidates = paths.filter { path in
+                guard path.hasPrefix(prefix), path.hasSuffix(".jsonl") else { return false }
+                let parts = path.dropFirst(prefix.count).split(separator: "/")
+                return parts.count == 2 && !parts[1].hasPrefix("agent-")
+            }
+        case .codex:
+            candidates = codexTranscripts(paths, home: root + "/.codex")
+        case .antigravity:
+            let brain = root + "/.gemini/antigravity-cli/brain"
+            let ids = Set(paths.compactMap { path -> String? in
+                guard path.hasPrefix(brain + "/") else { return nil }
+                let parts = path.dropFirst(brain.count + 1).split(separator: "/")
+                guard parts.count >= 2, ResumableAgentSession.isValidSessionID(String(parts[0])) else { return nil }
+                return String(parts[0])
+            })
+            let children = AgentSessionDiscovery.collectAntigravityChildIDs(
+                brainRoot: brain, candidateIDs: Array(ids), fileManager: .default
+            )
+            candidates = Set(ids.subtracting(children).map { "\(brain)/\($0)/.system_generated/logs/transcript.jsonl" })
+        }
+        guard candidates.count == 1, let path = candidates.first,
+              URL(fileURLWithPath: path).resolvingSymlinksInPath().path == path,
+              (try? FileManager.default.attributesOfItem(atPath: path)[.type] as? FileAttributeType) == .typeRegular
+        else { return nil }
+        return readTranscript(path: path, kind: kind)
+    }
+
+    /// New Codex versions hold a writer lock between writes to the rollout.
+    private static func codexTranscripts(_ paths: Set<String>, home: String) -> Set<String> {
+        let locks = home + "/thread-writer-locks/"
+        let prefix = home + "/sessions/"
+        var candidates = paths.filter { $0.hasPrefix(prefix) }
+        let ids = paths.compactMap { path -> String? in
+            guard path.hasPrefix(locks), path.hasSuffix(".lock") else { return nil }
+            let id = String(path.dropFirst(locks.count).dropLast(5))
+            return UUID(uuidString: id) == nil ? nil : id
+        }
+        guard ids.count <= 1 else { return [] }
+        if let id = ids.first {
+            let rows = SQLiteReadOnlyStore.query(
+                databasePath: home + "/state_5.sqlite",
+                sql: "SELECT rollout_path FROM threads WHERE id = ? AND archived = 0 LIMIT 1",
+                bindings: [id]
+            )
+            guard let path = rows.first?["rollout_path"], path.hasSuffix("-\(id).jsonl") else { return [] }
+            candidates.insert(path)
+        }
+        return candidates.filter { path in
+            guard path.hasPrefix(prefix) else { return false }
+            let parts = path.dropFirst(prefix.count).split(separator: "/")
+            return parts.count == 4 && parts[3].hasPrefix("rollout-") && parts[3].hasSuffix(".jsonl")
+        }
+    }
+
+    static func readTranscript(path: String, kind: ResumableAgentKind) -> String? {
+        guard let handle = try? FileHandle(forReadingFrom: URL(fileURLWithPath: path)) else { return nil }
+        defer { try? handle.close() }
+        guard let end = try? handle.seekToEnd() else { return nil }
+        let limit: UInt64 = 1_048_576
+        let start = end > limit ? end - limit : 0
+        guard (try? handle.seek(toOffset: start)) != nil,
+              let data = try? handle.read(upToCount: Int(limit)), !data.isEmpty
+        else { return nil }
+        var messages: [String] = []
+        var remaining = 24000
+        var omitted = start > 0
+        for line in data.split(separator: 10).dropFirst(start > 0 ? 1 : 0).reversed() {
+            guard let record = (try? JSONSerialization.jsonObject(with: line)) as? [String: Any],
+                  let message = message(record, kind: kind)
+            else { continue }
+            remaining -= message.count + 2
+            if remaining < 0 {
+                omitted = true
+                break
+            }
+            messages.append(message)
+        }
+        guard !messages.isEmpty else { return nil }
+        if omitted { messages.append("[Earlier conversation omitted]") }
+        return messages.reversed().joined(separator: "\n\n")
+    }
+
+    private static func textBlocks(_ content: Any?) -> String? {
+        guard let blocks = content as? [[String: Any]] else { return nil }
+        return blocks.compactMap { block in
+            guard let type = block["type"] as? String, type.lowercased() == "text" else { return nil }
+            return block["text"] as? String
+        }.joined(separator: "\n")
+    }
+
+    private static func message(_ record: [String: Any], kind: ResumableAgentKind) -> String? {
+        let role: String
+        var content: String?
+        switch kind {
+        case .codex:
+            guard record["type"] as? String == "event_msg", let payload = record["payload"] as? [String: Any] else { return nil }
+            if payload["type"] as? String == "item_completed", let item = payload["item"] as? [String: Any] {
+                switch item["type"] as? String {
+                case "UserMessage": role = "User"
+                case "AgentMessage": role = "Assistant"
+                default: return nil
+                }
+                content = textBlocks(item["content"])
+            } else {
+                switch payload["type"] as? String {
+                case "user_message": role = "User"
+                case "agent_message": role = "Assistant"
+                default: return nil
+                }
+                content = payload["message"] as? String
+            }
+        case .antigravity:
+            content = record["content"] as? String
+            switch (record["type"] as? String, record["source"] as? String) {
+            case ("USER_INPUT", "USER_EXPLICIT"):
+                role = "User"
+                if let raw = content, raw.hasPrefix("<USER_REQUEST>") {
+                    guard let close = raw.range(of: "</USER_REQUEST>") else { return nil }
+                    content = String(raw[..<close.lowerBound].dropFirst("<USER_REQUEST>".count))
+                }
+            case ("PLANNER_RESPONSE", "MODEL"): role = "Assistant"
+            default: return nil
+            }
+        case .claude:
+            guard record["isSidechain"] as? Bool != true, record["isMeta"] as? Bool != true,
+                  let type = record["type"] as? String, type == "user" || type == "assistant",
+                  let message = record["message"] as? [String: Any], message["role"] as? String == type
+            else { return nil }
+            role = type == "user" ? "User" : "Assistant"
+            content = message["content"] as? String ?? textBlocks(message["content"])
+        }
+        guard let text = content?.trimmingCharacters(in: .whitespacesAndNewlines), !text.isEmpty else { return nil }
+        let clipped = text.count > 12000 ? String(text.prefix(12000)) + "\n[Message truncated]" : text
+        return "\(role): \(clipped)"
+    }
+}

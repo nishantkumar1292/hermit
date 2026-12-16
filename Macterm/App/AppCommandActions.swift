@@ -196,6 +196,12 @@ extension AppCommand {
                 NSPasteboard.general.clearContents()
                 NSPasteboard.general.setString(sessionName, forType: .string)
             }
+        case .continueWithAgent:
+            guard let window = ctx.appState.keyWindow, let projectID = window.activeProjectID,
+                  let tab = ctx.appState.selectedTab(for: projectID, in: window),
+                  AgentHandoff.canStart(in: tab)
+            else { return nil }
+            return { window.agentHandoff = AgentHandoff(tab: tab) }
         case .capturePane:
             guard let projectID, let pane = ctx.appState.focusedPane(for: projectID) else { return nil }
             return { PaneScreenshot.copy(pane, appState: ctx.appState) }
