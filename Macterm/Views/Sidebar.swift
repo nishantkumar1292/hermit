@@ -915,6 +915,12 @@ struct SidebarContent: View {
 
     @ViewBuilder
     private func tabMenu(project: Project, tab: TerminalTab) -> some View {
+        if AgentHandoff.canStart(in: tab) {
+            Button(AppCommand.continueWithAgent.title) {
+                windowState.agentHandoff = AgentHandoff(tab: tab)
+            }
+            Divider()
+        }
         Button("Rename Tab") { requestTabRename(tab.id) }
         if tab.splitRoot.allPanes().count > 1 {
             // #227: explode a split tab — every pane after the first opens in

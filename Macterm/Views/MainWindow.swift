@@ -308,6 +308,11 @@ struct MainWindow: View {
         .overlay {
             ToastOverlay()
         }
+        .sheet(
+            item: $windowState.agentHandoff,
+            onDismiss: { appState.restoreFocusToActivePane() },
+            content: { AgentHandoffSheet(request: $0) }
+        )
         .sheet(isPresented: $windowState.isNewRemoteProjectSheetPresented) {
             NewRemoteProjectSheet()
         }

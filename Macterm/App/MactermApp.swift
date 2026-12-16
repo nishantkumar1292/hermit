@@ -135,6 +135,7 @@ struct MactermApp: App {
                     projectStore: projectStore,
                     titleOverride: "Copy Session ID"
                 )
+                AppCommandMenuItem(command: .continueWithAgent, appState: appState, projectStore: projectStore)
                 AppCommandMenuItem(command: .capturePane, appState: appState, projectStore: projectStore, titleOverride: "Capture Pane")
                 Divider()
                 AppCommandMenuItem(command: .closePane, appState: appState, projectStore: projectStore, titleOverride: "Close Pane")
@@ -432,6 +433,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         // itself can stay here — only the env var needed to move. Requests
         // get a `starting` error until installResponders attaches the
         // handler.
+        Task.detached(priority: .background) { AgentHandoffFile.removeExpired() }
         controlServer.start()
         // Connect to the session server early: this replaces a server that
         // an older build left running (design/002) before most panes ask it

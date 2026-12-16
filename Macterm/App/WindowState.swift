@@ -166,6 +166,7 @@ final class WindowState: Identifiable {
     /// The password editor sheet up in this window — the palette's Password
     /// Manager adding an entry.
     var passwordEditor: PasswordEditorRequest?
+    var agentHandoff: AgentHandoff?
 
     init(activeProjectID: UUID? = nil, sidebarWidth: Double? = nil) {
         self.activeProjectID = activeProjectID
