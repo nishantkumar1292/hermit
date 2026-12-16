@@ -15,6 +15,13 @@ struct TerminalPane: View {
     let onSplitRequest: (SplitDirection, SplitPosition) -> Void
     let onZoomRequest: () -> Void
 
+    private var codexThreadID: String? {
+        guard !pane.isRemote, !pane.isMirror, pane.agentIcon == .codex,
+              let session = pane.resumableAgent, session.kind == .codex
+        else { return nil }
+        return session.sessionID
+    }
+
     var body: some View {
         // The search bar sits above the terminal surface in a VStack, so showing
         // it pushes the terminal content down rather than overlaying it.
@@ -40,6 +47,7 @@ struct TerminalPane: View {
 
             TerminalSurface(
                 pane: pane,
+                codexThreadID: codexThreadID,
                 limitWidth: Preferences.shared.limitAgentWidth && pane.displayAgentIcon != nil,
                 focused: focused,
                 isZoomed: isZoomed,
@@ -159,6 +167,7 @@ private struct SecureInputBadge: View {
 /// don't destroy the underlying ghostty surface.
 private struct TerminalSurface: NSViewRepresentable {
     let pane: Pane
+    let codexThreadID: String?
     let limitWidth: Bool
     let focused: Bool
     let isZoomed: Bool
@@ -315,6 +324,7 @@ private struct TerminalSurface: NSViewRepresentable {
     /// rest when it makes the view (`Pane.connectViewCallbacks`), so they
     /// work before any window draws it.
     private func configure(_ view: GhosttyTerminalNSView) {
+        view.codexThreadID = codexThreadID
         view.onFocus = onFocus
         view.onProcessExit = onProcessExit
         view.onSplitRequest = onSplitRequest

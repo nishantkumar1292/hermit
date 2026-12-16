@@ -87,6 +87,16 @@ When you return to the shell, the terminal fills the pane again.
 
 To use the full width for a wide diff, turn off **Settings → Appearance → Limit line length for coding agents**.
 
+## Document links in Codex
+
+Click an HTML report link in a local Codex reply to open the report in your default browser.
+Other documents still open in Codex.
+To copy the file URL, right-click the label and select **Copy Link**.
+
+Codex can show a label without sending its destination to the terminal.
+Macterm checks recent replies in the local conversation for that pane.
+If Macterm cannot identify one destination, Codex handles the click.
+
 ## Language
 
 Macterm is in English, Korean and Simplified Chinese. By default, it uses the language of macOS. To use another language for Macterm only, select it in **Settings → General → Language**, then quit Macterm and start it again. **System** uses the language of macOS. **System Settings → General → Language & Region → Applications** sets the same choice.
