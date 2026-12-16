@@ -53,6 +53,7 @@ enum AppCommand: String, CaseIterable, Identifiable {
     case copySessionID
     case capturePane
     case continueWithAgent
+    case shareAgentTools
     case copyMode
     case readOnlyMode
     case explainOutput
@@ -143,6 +144,7 @@ enum AppCommand: String, CaseIterable, Identifiable {
         case .copySessionID: "Copy Session ID"
         case .capturePane: "Capture Pane"
         case .continueWithAgent: "Continue With…"
+        case .shareAgentTools: "Share Agent Tools…"
         case .copyMode: "Copy Mode"
         case .readOnlyMode: "Read-Only Mode"
         case .explainOutput: "Explain Output"
@@ -238,6 +240,7 @@ enum AppCommand: String, CaseIterable, Identifiable {
              .newDesktopWidget,
              .closeWindow: .window
         case .settings,
+             .shareAgentTools,
              .reloadGhosttyConfig,
              .openMactermConfig,
              .toggleQuickTerminal,
@@ -311,6 +314,7 @@ enum AppCommand: String, CaseIterable, Identifiable {
         case .applyLayout: .applyLayout
         case .saveLayout: .saveLayout
         case .continueWithAgent,
+             .shareAgentTools,
              .newRemoteProject,
              .newDesktopWidget,
              .removeProject,

@@ -12,6 +12,8 @@ struct AgentHandoffSheet: View {
     @State private var nextStep = ""
     @State private var origin: String?
     @State private var failure: String?
+    @State private var reviewingTools = false
+    @State private var tools: AgentTools.Review?
     @FocusState private var editingStep: Bool
 
     init(request: AgentHandoff) {
@@ -64,6 +66,29 @@ struct AgentHandoffSheet: View {
                 .font(.callout)
                 .foregroundStyle(.secondary)
                 .fixedSize(horizontal: false, vertical: true)
+            HStack {
+                if let tools {
+                    let missing = tools.missing(from: request.source, in: target)
+                    if !tools.unreadable.isEmpty {
+                        Text("Cannot check all MCP settings.")
+                    } else if !missing.isEmpty {
+                        Text("Missing in \(target.productName) — \(missing.joined(separator: ", "))")
+                            .lineLimit(2)
+                            .help(missing.joined(separator: ", "))
+                    }
+                } else {
+                    ProgressView().controlSize(.small)
+                }
+                Spacer()
+                Button(AppCommand.shareAgentTools.title) { reviewingTools = true }
+                    .fixedSize()
+            }
+            .font(.callout)
+            .sheet(
+                isPresented: $reviewingTools,
+                onDismiss: { Task { tools = await AgentTools.shared.review() } },
+                content: { AgentToolsSheet() }
+            )
             if let failure {
                 Text(failure).foregroundStyle(MactermTheme.failure)
             }
@@ -72,12 +97,16 @@ struct AgentHandoffSheet: View {
                 Button("Cancel", role: .cancel) { dismiss() }.keyboardShortcut(.cancelAction)
                 Button("Send to \(target.productName)") { send() }
                     .keyboardShortcut(.defaultAction)
-                    .disabled(origin == nil || (context + nextStep).trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                    .disabled(origin == nil || tools == nil || (context + nextStep).trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
             }
         }
         .padding(20)
         .frame(minWidth: 480, idealWidth: 570, maxWidth: 800, maxHeight: 800)
         .task { await prepare() }
+        .task {
+            await appState.shareNewAgentTools()
+            tools = await AgentTools.shared.review()
+        }
     }
 
     private func prepare() async {

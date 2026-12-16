@@ -136,6 +136,7 @@ struct MactermApp: App {
                     titleOverride: "Copy Session ID"
                 )
                 AppCommandMenuItem(command: .continueWithAgent, appState: appState, projectStore: projectStore)
+                AppCommandMenuItem(command: .shareAgentTools, appState: appState, projectStore: projectStore)
                 AppCommandMenuItem(command: .capturePane, appState: appState, projectStore: projectStore, titleOverride: "Capture Pane")
                 Divider()
                 AppCommandMenuItem(command: .closePane, appState: appState, projectStore: projectStore, titleOverride: "Close Pane")
@@ -545,6 +546,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             ) { [weak self] _ in
                 MainActor.assumeIsolated {
                     self?.appState?.reconnectDroppedRemotePanes(trigger: .activate)
+                    Task { [weak self] in await self?.appState?.shareNewAgentTools() }
                 }
             },
             focusCenter.addObserver(
@@ -857,7 +859,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             BenchmarkControl.connect(appState: appState, projectStore: projectStore)
         } else {
             // A benchmark or an e2e run reads no network, as for Sparkle.
-            appState.performWhenRestored { appState.extensionAutoUpdater.start() }
+            appState.performWhenRestored {
+                appState.extensionAutoUpdater.start()
+                Task { await appState.shareNewAgentTools() }
+            }
         }
         let handler = ControlHandler(appState: appState, projectStore: projectStore)
         controlHandler = handler

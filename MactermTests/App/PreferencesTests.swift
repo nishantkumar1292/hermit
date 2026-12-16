@@ -11,6 +11,18 @@ import Testing
 @MainActor
 struct PreferencesTests {
     @Test
+    func agentToolSharingStartsOffAndRecordsOnlyNames() {
+        let prior = Preferences.shared.agentToolNames
+        defer { Preferences.shared.agentToolNames = prior }
+        #expect(prior == nil)
+        let names = ["mcp:tasks", "skill:plan"]
+        Preferences.shared.agentToolNames = names
+        #expect(Preferences.defaults.stringArray(forKey: Preferences.Keys.agentToolNames) == names)
+        Preferences.shared.agentToolNames = nil
+        #expect(Preferences.defaults.object(forKey: Preferences.Keys.agentToolNames) == nil)
+    }
+
+    @Test
     func agent_width_limit_defaults_on_and_can_be_disabled() {
         let prior = Preferences.shared.limitAgentWidth
         defer { Preferences.shared.limitAgentWidth = prior }

@@ -1553,6 +1553,22 @@
         }
       }
     },
+    "Automatically share new skills and basic HTTPS servers" : {
+      "localizations" : {
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "새 스킬 및 기본 HTTPS 서버 자동 공유"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "自动共享新技能和基本 HTTPS 服务器"
+          }
+        }
+      }
+    },
     "Available" : {
       "localizations" : {
         "ko" : {
@@ -1812,6 +1828,22 @@
         }
       }
     },
+    "Cannot check all MCP settings." : {
+      "localizations" : {
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "일부 MCP 설정을 확인할 수 없습니다."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "无法检查所有 MCP 设置。"
+          }
+        }
+      }
+    },
     "Cannot install %@: %@" : {
       "localizations" : {
         "en" : {
@@ -1862,6 +1894,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "无法读取 %@"
+          }
+        }
+      }
+    },
+    "Cannot read the MCP settings for %@." : {
+      "localizations" : {
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@의 MCP 설정을 읽을 수 없습니다."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "无法读取 %@ 的 MCP 设置。"
           }
         }
       }
@@ -1974,6 +2022,38 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "无法存储到钥匙串。"
+          }
+        }
+      }
+    },
+    "Cannot share settings for %@" : {
+      "localizations" : {
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@의 설정을 공유할 수 없음"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "无法共享 %@ 的设置"
+          }
+        }
+      }
+    },
+    "Cannot share some tools. Open Share Agent Tools to check the settings." : {
+      "localizations" : {
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "일부 도구를 공유할 수 없습니다. 에이전트 도구 공유를 열어 설정을 확인하십시오."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "无法共享部分工具。请打开“共享智能体工具”以检查设置。"
           }
         }
       }
@@ -2163,6 +2243,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "检查更新…"
+          }
+        }
+      }
+    },
+    "Check new names when the app becomes active or you open a handoff. Review commands and private settings yourself." : {
+      "localizations" : {
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "앱이 활성화되거나 인계 창을 열면 새 이름을 확인합니다. 명령어와 비공개 설정은 직접 검토하십시오."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "在应用变为活跃状态或打开交接窗口时检查新名称。请自行检查命令和私密设置。"
           }
         }
       }
@@ -2440,6 +2536,22 @@
         }
       }
     },
+    "Coding Agents" : {
+      "localizations" : {
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "코딩 에이전트"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "编程智能体"
+          }
+        }
+      }
+    },
     "Collapse All Projects" : {
       "localizations" : {
         "ko" : {
@@ -2564,6 +2676,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "配置文件路径"
+          }
+        }
+      }
+    },
+    "Configured in all three agents" : {
+      "localizations" : {
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "세 에이전트 모두에 구성됨"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "已在三个智能体中配置"
           }
         }
       }
@@ -2958,6 +3086,22 @@
         }
       }
     },
+    "Different definitions in %@" : {
+      "localizations" : {
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@에 서로 다른 정의가 있음"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ 中的定义不同"
+          }
+        }
+      }
+    },
     "Directories" : {
       "comment" : "Command palette: the section of folder rows in path mode",
       "localizations" : {
@@ -2987,6 +3131,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "目录"
+          }
+        }
+      }
+    },
+    "Disabled in %@" : {
+      "localizations" : {
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@에서 비활성화됨"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "已在 %@ 中停用"
           }
         }
       }
@@ -4715,6 +4875,22 @@
         }
       }
     },
+    "Link skills and copy missing MCP settings for Antigravity, Claude Code, and Codex. These changes apply in all projects." : {
+      "localizations" : {
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Antigravity, Claude Code 및 Codex에 스킬을 연결하고 누락된 MCP 설정을 복사합니다. 이 변경 사항은 모든 프로젝트에 적용됩니다."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "为 Antigravity、Claude Code 和 Codex 链接技能并复制缺少的 MCP 设置。更改将应用到所有项目。"
+          }
+        }
+      }
+    },
     "Liquid Glass" : {
       "localizations" : {
         "ko" : {
@@ -4807,6 +4983,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "登录到 %@"
+          }
+        }
+      }
+    },
+    "MCP Servers" : {
+      "localizations" : {
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "MCP 서버"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "MCP 服务器"
           }
         }
       }
@@ -5217,6 +5409,22 @@
         }
       }
     },
+    "May include commands or credentials" : {
+      "localizations" : {
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "명령어나 자격 증명을 포함할 수 있음"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "可能包含命令或凭据"
+          }
+        }
+      }
+    },
     "Medium" : {
       "comment" : "Sidebar icon size",
       "localizations" : {
@@ -5230,6 +5438,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "中"
+          }
+        }
+      }
+    },
+    "Missing in %@ — %@" : {
+      "localizations" : {
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@에 없음 — %@"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ 中缺少 %@"
           }
         }
       }
@@ -5761,6 +5985,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "项目中的下一个标签页"
+          }
+        }
+      }
+    },
+    "No User Tools Found" : {
+      "localizations" : {
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "사용자 도구를 찾을 수 없음"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "未找到用户工具"
           }
         }
       }
@@ -6954,6 +7194,22 @@
         }
       }
     },
+    "Other agents can run selected commands. Their config files can contain copies of your credentials." : {
+      "localizations" : {
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "다른 에이전트에서 선택한 명령어를 실행할 수 있습니다. 해당 구성 파일에 자격 증명의 사본이 포함될 수 있습니다."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "其他智能体可以运行所选命令。其配置文件可能包含你的凭据副本。"
+          }
+        }
+      }
+    },
     "Output is not JSON: %@" : {
       "localizations" : {
         "ko" : {
@@ -7909,6 +8165,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "红色"
+          }
+        }
+      }
+    },
+    "Refresh" : {
+      "localizations" : {
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "새로 고침"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "刷新"
           }
         }
       }
@@ -9410,6 +9682,22 @@
         }
       }
     },
+    "Settings saved. Restart open agents to load the tools. Check /mcp in each agent and sign in if necessary." : {
+      "localizations" : {
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "설정을 저장했습니다. 도구를 로드하려면 실행 중인 에이전트를 다시 시작하십시오. 각 에이전트에서 /mcp를 확인하고 필요한 경우 로그인하십시오."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "设置已存储。请重新启动已打开的智能体以载入工具。在每个智能体中检查 /mcp，必要时请登录。"
+          }
+        }
+      }
+    },
     "Settings…" : {
       "localizations" : {
         "ko" : {
@@ -9422,6 +9710,38 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "设置…"
+          }
+        }
+      }
+    },
+    "Share Agent Tools" : {
+      "localizations" : {
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "에이전트 도구 공유"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "共享智能体工具"
+          }
+        }
+      }
+    },
+    "Share Agent Tools…" : {
+      "localizations" : {
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "에이전트 도구 공유…"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "共享智能体工具…"
           }
         }
       }
@@ -9779,6 +10099,54 @@
         }
       }
     },
+    "Skills" : {
+      "localizations" : {
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "스킬"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "技能"
+          }
+        }
+      }
+    },
+    "Skills and MCP servers" : {
+      "localizations" : {
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "스킬 및 MCP 서버"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "技能和 MCP 服务器"
+          }
+        }
+      }
+    },
+    "Skip" : {
+      "localizations" : {
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "건너뛰기"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "跳过"
+          }
+        }
+      }
+    },
     "Small" : {
       "comment" : "Sidebar icon size",
       "localizations" : {
@@ -9840,6 +10208,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "按整行对齐"
+          }
+        }
+      }
+    },
+    "Some tools could not be shared. Check the updated list and your file permissions." : {
+      "localizations" : {
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "일부 도구를 공유할 수 없습니다. 업데이트된 목록 및 파일 권한을 확인하십시오."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "无法共享部分工具。请检查更新后的列表和文件权限。"
           }
         }
       }
@@ -11639,6 +12023,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "使用已存储的密码"
+          }
+        }
+      }
+    },
+    "Use settings from" : {
+      "localizations" : {
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "설정을 가져올 에이전트"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "使用以下来源的设置"
           }
         }
       }
