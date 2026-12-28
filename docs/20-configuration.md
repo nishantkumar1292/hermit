@@ -161,6 +161,18 @@ Macterm does not take a file type that another kind of app opens: HTML (a browse
 
 Set a color from the sidebar context menu of a project (**Color**) or in **Settings → Projects**. The color tints the sidebar icon of the project and the icons of its tabs. **Settings → Appearance → Auto-assign project colors** (off by default) gives each new project a color by itself.
 
+## Running tabs
+
+The **Running** section at the top of the sidebar shows every tab that runs, from every project, with the pinned tabs and the scratch tabs. You do not have to scroll to find them. Each row shows the title, the project, and the time since the run started. Click a row to go to the tab. Right-click it for the same menu as in the list below.
+
+- A tab gets a row after it runs for 5 seconds, so a short command does not show. A tab that needs you gets a row at once.
+- The rows stay in the order in which the tabs started. A new row goes to the end. No row moves when its status changes.
+- When a coding agent asks a question, its row stays in its place, turns yellow and says **Needs You**. The number at the right end of the section title counts these rows.
+- When a run ends, its row says **Done** or **Failed** for 10 seconds, and then it goes away.
+- While you move the pointer in the sidebar, no row comes or goes. A row therefore does not move under your click.
+- The section takes at most half of the height of the sidebar. When there are more rows, scroll them.
+- When nothing runs, the section takes no space.
+
 ## Tab status
 
 Each tab row in the sidebar has a status slot at its right end. The icon at the left end shows which tab it is, for example the logo of a coding agent. The slot shows what the tab does:
@@ -168,20 +180,21 @@ Each tab row in the sidebar has a status slot at its right end. The icon at the 
 | Slot | State |
 | --- | --- |
 | Question mark in a bubble | **Needs You.** Claude Code waits for your answer to a permission prompt or a question. |
-| Spinner | **Running.** A command runs, or an agent works. |
 | Cross in a circle | **Failed.** The last run reported an error. |
 | Dot | **Done.** A run ended while you looked at a different tab. |
-| Empty | Nothing new. |
+| Empty | Nothing new, or the tab runs. The **Running** section shows the tabs that run. |
 
 The colors come from the yellow, red and green of your terminal theme. Each state has its own shape, so you can read the slot without the colors.
 
-A tab with split panes shows the pane that is highest in this list. A collapsed project shows the highest status of its tabs at the right end of its row, with a number when two or more tabs have that status. Move the pointer onto the row to see the **+** button again.
+A tab with split panes shows the pane that is highest in this list. A collapsed project shows the highest status of its tabs at the right end of its row, with a number when two or more tabs have that status. It does not count the tabs that run. Move the pointer onto the row to see the **+** button again.
 
 **Needs You** comes from the desktop notification that Claude Code sends when it asks. Claude Code stops, and it sends the notification about 6 seconds later. For those seconds the tab shows **Done**, or nothing while you look at it. Needs You stays until you answer. When you look at the tab or click the pane, it does not go away. When you type into the pane or Claude Code starts to work again, it goes away. When Claude Code quits, it also goes away.
 
 The terminal core drops a desktop notification that comes very soon after another one. When two sessions ask at almost the same time, the second tab can show **Done** and not **Needs You**.
 
-Turn the slot off in **Settings → Appearance → Show tab status indicator** (on by default). Macterm still tracks each pane, so `macterm pane list` still reports the state.
+The cards of the tab switcher show the same status. There, a tab that runs shows a spinner.
+
+Turn the slot and the **Running** section off in **Settings → Appearance → Show tab status indicator** (on by default). Macterm still tracks each pane, so `macterm pane list` still reports the state.
 
 ## Animations
 

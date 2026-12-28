@@ -92,7 +92,8 @@ extension TabStatus {
 ///
 /// - Needs You: `questionmark.bubble.fill` in `MactermTheme.warning`. It
 ///   bounces one time when it arrives, and not under Reduce Motion.
-/// - Running: AppKit's own spinner (`StatusSpinner`).
+/// - Running: AppKit's own spinner (`StatusSpinner`), in the tab switcher only
+///   (`showsSpinner`).
 /// - Failed: `xmark.circle.fill` in `MactermTheme.failure`.
 /// - Done (the run ended while the user did not look): a dot in
 ///   `MactermTheme.success`.
@@ -113,6 +114,9 @@ extension TabStatus {
 /// row's. Its tooltip is therefore on the row (`TabStatusColumn`).
 struct TabStatusAccessory: View {
     let status: TabStatus
+    /// Whether a tab that runs shows the spinner. Off in the sidebar, where
+    /// the Running section (`RunningSection`) shows those tabs.
+    var showsSpinner = true
 
     @AppStorage(Preferences.Keys.sidebarIconSize)
     private var iconSize: SidebarIconSize
@@ -145,12 +149,12 @@ struct TabStatusAccessory: View {
                 .symbolEffect(.bounce, value: needsYouArrivals)
                 .opacity(status == .needsYou ? 1 : 0)
             StatusSpinner(
-                isSpinning: status == .running,
+                isSpinning: showsSpinner && status == .running,
                 controlSize: iconSize.statusSpinnerControlSize,
                 isOnAccent: isOnAccent
             )
             .frame(width: iconSize.statusSpinnerSide, height: iconSize.statusSpinnerSide)
-            .opacity(status == .running ? 1 : 0)
+            .opacity(showsSpinner && status == .running ? 1 : 0)
             Image(systemName: "xmark.circle.fill")
                 .font(.system(size: symbolPoints * scale))
                 .foregroundStyle(color(MactermTheme.failure))

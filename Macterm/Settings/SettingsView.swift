@@ -1437,8 +1437,8 @@ private struct AppearanceSettings: View {
                 Toggle(isOn: $showTabStatusIndicator) {
                     Text("Show tab status indicator")
                     Text(String(localized: """
-                    Shows the state of each tab at the end of its row: a spinner while a command runs, \
-                    a dot when it ends. A question mark shows that Claude Code waits for your answer.
+                    Shows the tabs that run at the top of the sidebar. At the end of each tab row, \
+                    a dot shows that a command ended, and a question mark shows that Claude Code waits for your answer.
                     """))
                     .settingsDescription()
                 }

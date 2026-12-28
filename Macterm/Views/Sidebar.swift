@@ -208,6 +208,14 @@ struct SidebarContent: View {
     private let isInteractive: Bool
     private let paintsFallbackFooterBackground: Bool
     private let forcesScrollEdgeEffects: Bool
+    /// This copy of the sidebar, for `RunningTabsMonitor.setPointer`.
+    @State
+    private var sidebarID = UUID()
+    @State
+    private var sidebarHeight: CGFloat = 0
+    /// The row that the list must scroll to (`revealInList`).
+    @State
+    private var revealedItem: SidebarItem?
 
     init(
         presentation: SidebarPresentationState,
@@ -222,6 +230,56 @@ struct SidebarContent: View {
     }
 
     var body: some View {
+        // The Running section is above the List and not in its top inset: the
+        // rows of the List would scroll behind its text.
+        VStack(spacing: 0) {
+            RunningSection(
+                sidebarHeight: sidebarHeight,
+                activeItem: activeItem,
+                onOpen: { openFromRunningSection($0) },
+                rowMenu: { contextMenu(for: [$0]) }
+            )
+            .allowsHitTesting(isInteractive)
+            ScrollViewReader { proxy in
+                tabList
+                    .onChange(of: revealedItem) { _, item in
+                        guard let item else { return }
+                        revealedItem = nil
+                        // One turn later: the rows of a project that opened in
+                        // the same update are in the outline by then.
+                        DispatchQueue.main.async { proxy.scrollTo(item) }
+                    }
+            }
+        }
+        // The rename field is on the row in the list, and that row can be
+        // folded or scrolled away. The ID is for the whole app, so only the
+        // window that the user is in shows the row.
+        .onChange(of: appState.renamingTabID) { _, tabID in
+            guard isInteractive, let tabID, windowState.id == appState.keyWindowID,
+                  let projectID = appState.workspaces.first(where: { _, workspace in
+                      workspace.tabs.contains { $0.id == tabID }
+                  })?.key
+            else { return }
+            revealInList(.tab(projectID: projectID, tabID: tabID))
+        }
+        .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { sidebarHeight = $0 }
+        // No row of the section comes or goes while the user moves the pointer
+        // in the sidebar, so no row moves under a click.
+        .background(RowHoverTracker(isHovered: Binding(
+            get: { false },
+            set: { appState.runningTabs.setPointer(isOver: $0, sidebar: sidebarID) }
+        )))
+        // A folder dropped anywhere on the sidebar opens as a project. Over
+        // everything, including the rows' own drop targets, which it can't
+        // disturb: it takes file drags only (see `SidebarFolderDropTarget`).
+        .overlay {
+            SidebarFolderDropTarget(isEnabled: isInteractive) { paths in
+                openDroppedFolders(paths)
+            }
+        }
+    }
+
+    private var tabList: some View {
         List(selection: $presentation.selection) {
             // Pinned tabs live above every project as flat rows (no header,
             // no disclosure), wrapped in a headerless Section so their ForEach
@@ -425,14 +483,33 @@ struct SidebarContent: View {
                 onCollapseToActive: { syncSelection() }
             )
         }
-        // A folder dropped anywhere on the sidebar opens as a project. Over
-        // everything, including the rows' own drop targets, which it can't
-        // disturb: it takes file drags only (see `SidebarFolderDropTarget`).
-        .overlay {
-            SidebarFolderDropTarget(isEnabled: isInteractive) { paths in
-                openDroppedFolders(paths)
-            }
+    }
+
+    /// The row of the tab that this window shows.
+    private var activeItem: SidebarItem? {
+        SidebarSelectionReconciliation.desiredSelection(
+            activeProjectID: windowState.activeProjectID,
+            activeTabID: activeTabID
+        ).first
+    }
+
+    /// A click on a row of the Running section: show the tab, and show its row
+    /// in the list too. The selection does the navigation, as for a click on
+    /// that row.
+    private func openFromRunningSection(_ item: SidebarItem) {
+        revealInList(item)
+        presentation.selection = [item]
+    }
+
+    /// Open the project of a tab and scroll its row into view.
+    ///
+    /// Through `ScrollViewReader`: on macOS 26, a write to `scrollPosition(id:)`
+    /// does not scroll this `List`.
+    private func revealInList(_ item: SidebarItem) {
+        if case let .tab(projectID, _) = item, !Project.isSynthetic(projectID) {
+            windowState.expandedProjects.insert(projectID)
         }
+        revealedItem = item
     }
 
     /// Folders dropped on the sidebar: a project each, the last selected in
@@ -1051,6 +1128,9 @@ struct SidebarContent: View {
 
     private func requestTabRename(_ tabID: UUID) {
         windowState.sidebarVisible = true
+        // A right-click on a window behind the others does not bring it to the
+        // front, and the rename field needs the keys.
+        if appState.keyWindowID != windowState.id { appState.focusWindow(windowState) }
         DispatchQueue.main.async { appState.renamingTabID = tabID }
     }
 }
@@ -1135,11 +1215,12 @@ private struct SidebarProjectHeader: View {
     }
 
     /// What a collapsed project shows for its hidden tabs. Nil while the
-    /// project is expanded, while every tab is idle, or while the status
-    /// indicator is off.
+    /// project is expanded, while no tab has anything to show, or while the
+    /// status indicator is off. A tab that runs does not count: the Running
+    /// section shows it, and it would hide a tab that failed.
     private var statusRollUp: TabStatus.RollUp? {
         guard showTabStatusIndicator, !isExpanded else { return nil }
-        return TabStatus.rollUp(tabs.map(\.status))
+        return TabStatus.rollUp(tabs.map(\.status).filter { $0 != .running })
     }
 
     /// The title's trailing inset: the room of the "+" while it shows, the
@@ -1299,7 +1380,8 @@ private struct TabStatusTooltip: ViewModifier {
 
 /// The slot of `TabStatusColumn`. Its own view, so a state change re-renders
 /// the slot and not the row: only this body (and `TabStatusTooltip`) reads
-/// `tab.status`.
+/// `tab.status`. It draws nothing for a tab that runs, because the Running
+/// section shows that tab. VoiceOver and the tooltip still say "Running".
 private struct TabStatusSlot: View {
     let tab: TerminalTab?
     let isShown: Bool
@@ -1312,7 +1394,7 @@ private struct TabStatusSlot: View {
         Text(verbatim: "X")
             .hidden()
             .frame(width: projectActionSize)
-            .overlay { TabStatusAccessory(status: status) }
+            .overlay { TabStatusAccessory(status: status, showsSpinner: false) }
             .allowsHitTesting(false)
     }
 }
@@ -1510,7 +1592,9 @@ private struct SidebarTabRow: View {
                 }
             }
         }
-        .onChange(of: appState.renamingTabID) { _, id in
+        // `initial`: a rename can start before the row is on the screen
+        // (`SidebarContent.revealInList`).
+        .onChange(of: appState.renamingTabID, initial: true) { _, id in
             if id == tab.id { beginRename() }
         }
     }
