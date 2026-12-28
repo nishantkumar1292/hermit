@@ -252,12 +252,13 @@ struct SidebarContent: View {
             }
         }
         // The rename field is on the row in the list, and that row can be
-        // folded or scrolled away: the menu of the Running section and the
-        // Rename Tab command do not start from it.
+        // folded or scrolled away. The ID is for the whole app, so only the
+        // window that the user is in shows the row.
         .onChange(of: appState.renamingTabID) { _, tabID in
-            guard isInteractive, let tabID, let projectID = appState.workspaces.first(where: { _, workspace in
-                workspace.tabs.contains { $0.id == tabID }
-            })?.key
+            guard isInteractive, let tabID, windowState.id == appState.keyWindowID,
+                  let projectID = appState.workspaces.first(where: { _, workspace in
+                      workspace.tabs.contains { $0.id == tabID }
+                  })?.key
             else { return }
             revealInList(.tab(projectID: projectID, tabID: tabID))
         }
@@ -1127,6 +1128,9 @@ struct SidebarContent: View {
 
     private func requestTabRename(_ tabID: UUID) {
         windowState.sidebarVisible = true
+        // A right-click on a window behind the others does not bring it to the
+        // front, and the rename field needs the keys.
+        if appState.keyWindowID != windowState.id { appState.focusWindow(windowState) }
         DispatchQueue.main.async { appState.renamingTabID = tabID }
     }
 }
