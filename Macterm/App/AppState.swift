@@ -1547,6 +1547,24 @@ final class AppState {
     @ObservationIgnored
     private var programStatusMonitor: ProgramStatusMonitor?
 
+    /// The rows of the Running section at the top of the sidebar.
+    @ObservationIgnored
+    private(set) lazy var runningTabs = RunningTabsMonitor { [weak self] in
+        self?.tabStatusObservations() ?? []
+    }
+
+    /// The status of every tab of every workspace, the pinned and the scratch
+    /// tabs included. These are the real tabs, never the shadow of a mirror.
+    /// The order decides only which row is first when two tabs enter at the
+    /// same time.
+    private func tabStatusObservations() -> [RunningTabs.Observation] {
+        workspaces
+            .sorted { $0.key.uuidString < $1.key.uuidString }
+            .flatMap { projectID, workspace in
+                workspace.tabs.map { RunningTabs.Observation(projectID: projectID, tabID: $0.id, status: $0.status) }
+            }
+    }
+
     /// Central project-file store (`~/.config/macterm/projects`). Injectable
     /// so tests never read or write the user's real directory.
     @ObservationIgnored
@@ -1582,6 +1600,9 @@ final class AppState {
             }
         )
         if let quickTerminal { adoptQuickTerminal(quickTerminal) }
+        // Here, not at the first read: a view body reads it, and the body
+        // would then observe the status of every tab too.
+        runningTabs.start()
         let autoTileToken = NotificationCenter.default.addObserver(
             forName: .autoTilingEnabledDidChange,
             object: nil,
