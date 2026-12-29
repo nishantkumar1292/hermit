@@ -259,10 +259,13 @@ final class SurfaceScrollView: NSScrollView {
     /// position the cursor. The scroll bar stays at the edge of the pane.
     private func layoutSurface() {
         let visible = contentView.documentVisibleRect
-        guard limitAgentWidth, let surface = surfaceView.surface, let window else {
+        guard limitAgentWidth, let surface = surfaceView.surface else {
             surfaceView.frame = visible
             return
         }
+        // Keep the last grid while the tab has no window. A full-width
+        // frame here makes the agent redraw twice when the tab returns.
+        guard let window else { return }
         let size = ghostty_surface_size(surface)
         surfaceView.frame = Self.agentFrame(
             in: visible, scale: window.backingScaleFactor,
