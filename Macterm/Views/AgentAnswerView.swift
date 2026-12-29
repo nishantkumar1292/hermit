@@ -24,7 +24,11 @@ struct AgentAnswerView: View {
                     }
                 }
                 ForEach(answer.blocks.indices, id: \.self) { index in
-                    block(answer.blocks[index], first: index == 0).id(index)
+                    if scrollTo != nil {
+                        block(answer.blocks[index], first: index == 0).id(index)
+                    } else {
+                        block(answer.blocks[index], first: index == 0)
+                    }
                 }
             } else {
                 ProgressView().controlSize(.small)

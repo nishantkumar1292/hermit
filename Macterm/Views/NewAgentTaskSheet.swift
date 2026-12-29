@@ -146,7 +146,7 @@ struct NewAgentTaskSheet: View {
             pane.taskSteps = [AgentTaskStep(source: nil, target: agent, text: task.brief)]
             if !name.isEmpty { app.setTabTitle(containing: pane.id, projectID: project.id, title: name) }
         }
-        window.showAgentSection(.answer)
+        window.showsAgentWorkspace = false
         Task.detached {
             try? await Task.sleep(for: .seconds(AgentHandoffFile.lifetime))
             _ = unlink(file.path)

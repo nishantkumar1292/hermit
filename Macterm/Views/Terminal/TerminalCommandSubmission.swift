@@ -45,7 +45,7 @@ enum TerminalCommandSubmission {
     /// records committed text it forwards and consumes that evidence on Return.
     /// This rejects a genuinely blank Return without naming any specific TUI.
     struct Evidence {
-        private var hasContent = false
+        private(set) var hasContent = false
 
         mutating func recordText(_ text: String) {
             if TerminalCommandSubmission.textContainsContent(text) {

@@ -167,7 +167,7 @@ final class WindowState: Identifiable {
     /// Manager adding an entry.
     var passwordEditor: PasswordEditorRequest?
     var showsAgentWorkspace = false
-    var agentSection = AgentSection.answer
+    var agentSection = AgentSection.changes
     var newAgentProject: Project?
 
     func showAgentSection(_ section: AgentSection) {

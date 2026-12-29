@@ -4,6 +4,40 @@ import Testing
 
 @MainActor
 struct PaneTests {
+    @Test
+    func chatDraftAndTurnBelongToOneConversation() {
+        let pane = Pane(projectPath: "/", projectID: UUID())
+        let source = AgentHistory.Source(kind: .codex, path: "/a")
+        pane.bindChat(to: source)
+        pane.chatDraft = "Check this line."
+        pane.readingPosition = (source, 42)
+        pane.bindChat(to: source)
+        #expect(pane.chatDraft == "Check this line.")
+        #expect(pane.readingPosition?.turn == 42)
+        pane.bindChat(to: .init(kind: .codex, path: "/b"))
+        #expect(pane.chatDraft.isEmpty)
+        #expect(pane.readingPosition == nil)
+    }
+
+    @Test
+    func chatRefusesInputAfterAChangeOfProcessOrARequest() {
+        let pane = Pane(projectPath: "/", projectID: UUID())
+        let source = AgentHistory.Source(kind: .codex, path: "/a")
+        pane.applyForegroundRefresh(name: "codex", foregroundPID: 4243)
+        pane.bindChat(to: source)
+        #expect(pane.acceptsChatInput(from: source, pid: 4243))
+        #expect(!pane.acceptsChatInput(from: source, pid: 4244))
+        #expect(!pane.acceptsChatInput(from: .init(kind: .codex, path: "/b"), pid: 4243))
+        pane.isReadOnly = true
+        #expect(!pane.acceptsChatInput(from: source, pid: 4243))
+        pane.isReadOnly = false
+        pane.applyProgramStatus([.init(state: .blocked, kind: .permission)])
+        #expect(!pane.acceptsChatInput(from: source, pid: 4243))
+        pane.applyProgramStatus([])
+        pane.applyForegroundRefresh(name: "zsh", foregroundPID: 4244, foregroundIsShell: true)
+        #expect(!pane.acceptsChatInput(from: source, pid: 4243))
+    }
+
     private func shellName() -> String {
         // Mirror Pane.defaultShellName: the login shell from the password
         // database, not $SHELL (which is the app-launcher's shell).

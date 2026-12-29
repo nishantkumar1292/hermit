@@ -1,91 +1,111 @@
 import SwiftUI
 
-struct AgentLiveAnswer: View {
+/// The pane keeps its surface attached at full size while the conversation is visible.
+struct AgentLiveAnswer<Terminal: View>: View {
     let pane: Pane
-    let directory: String
-    let onContinue: (String) -> Void
-    let onFile: (String, AgentHistory.Turn) -> Void
-    @State private var transcript: AgentHistory.Transcript?
-    @State private var loading = true
-    @State private var refresh = 0
+    let focused: Bool
+    let onFocus: () -> Void
+    @ViewBuilder let terminal: (Bool) -> Terminal
+    @Environment(WindowState.self) private var window: WindowState?
+    @Environment(AppState.self) private var app: AppState?
     @Environment(\.scenePhase) private var phase
+    @State private var snapshot: AgentSnapshot?
 
-    private struct Target: Equatable {
-        let pid: pid_t?
-        let kind: ResumableAgentKind?
-        let directory: String
-        let revision: Int
-        let active: Bool
+    private var target: AgentTarget? {
+        guard window != nil, !pane.isRemote, !pane.isMirror, let pid = pane.liveForegroundPID,
+              let kind = ResumableAgentKind(agentIcon: pane.agentIcon)
+        else { return nil }
+        return AgentTarget(pid: pid, kind: kind, path: pane.projectPath)
     }
 
     var body: some View {
-        let target = Target(
-            pid: pane.liveForegroundPID,
-            kind: ResumableAgentKind(agentIcon: pane.agentIcon),
-            directory: directory,
-            revision: refresh,
-            active: phase == .active
-        )
-        Group {
-            if let transcript {
-                AgentTranscriptView(transcript: transcript, pane: pane, onContinue: onContinue, onFile: onFile)
-                    .id(transcript.source)
-            } else if loading {
-                ProgressView().controlSize(.small)
-            } else {
-                ContentUnavailableView {
-                    Label("Live Terminal", systemImage: "terminal")
-                } description: {
-                    Text("No matching local conversation. Use the terminal or search saved messages.")
-                } actions: {
-                    Button("Refresh") { refresh += 1 }
+        let current = target
+        let tab = window.flatMap { app?.selectedTab(for: pane.projectID, in: $0) }
+        let transcript = snapshot?.target == current ? snapshot?.transcript : nil
+        let available = transcript != nil && tab != nil && !pane.searchState.isVisible && pane.copyModeLabel == nil
+            && !pane.awaitingInput && !pane.isReadOnly
+        let chat = available && pane.agentTerminalPID != current?.pid
+        VStack(spacing: 0) {
+            if available, !chat {
+                HStack {
+                    Button("Back to Chat", systemImage: "chevron.left") {
+                        onFocus()
+                        pane.agentTerminalPID = nil
+                    }
+                    Spacer()
                 }
+                .buttonStyle(.borderless).padding(10)
             }
+            terminal(chat)
+                .opacity(chat ? 0 : 1)
+                .allowsHitTesting(!chat)
+                .accessibilityHidden(chat)
+                .overlay {
+                    if chat, let current, let transcript, let tab {
+                        AgentChat(pane: pane, tab: tab, pid: current.pid, transcript: transcript, focused: focused, onFocus: onFocus)
+                            .id(transcript.source)
+                    }
+                }
         }
-        .task(id: target) {
-            guard target.active else { return }
-            transcript = nil
-            guard let kind = target.kind, let pid = target.pid, !pane.isRemote, !pane.isMirror else {
-                loading = false
-                return
-            }
-            loading = true
-            var previous: Snapshot?
+        .onChange(of: current) {
+            snapshot = nil
+            pane.agentTerminalPID = nil
+            pane.reviewTarget = nil
+        }
+        .task(id: phase == .active ? current : nil) {
+            guard phase == .active, let current else { return }
             while !Task.isCancelled {
-                let next = await Self.read(kind: kind, pid: pid, directory: target.directory, previous: previous)
-                guard !Task.isCancelled, pane.liveForegroundPID == pid else { return }
-                if next?.stamp != previous?.stamp { transcript = next?.transcript }
-                previous = next
-                loading = false
+                let next = await AgentSnapshot.read(current, previous: snapshot)
+                guard !Task.isCancelled, current == target else { return }
+                if next?.stamp != snapshot?.stamp || next?.target != snapshot?.target {
+                    if let source = next?.transcript?.source { pane.bindChat(to: source) }
+                    snapshot = next
+                }
                 do {
                     try await Task.sleep(for: .milliseconds(pane.executionState == .running ? 1100 : 2800))
                 } catch { return }
             }
         }
     }
+}
 
-    private struct Snapshot {
-        struct Stamp: Equatable {
-            let source: AgentHistory.Source
-            let modified: Date?
-            let size: UInt64?
-        }
+private struct AgentTarget: Equatable {
+    let pid: pid_t
+    let kind: ResumableAgentKind
+    let path: String
+}
 
-        let stamp: Stamp
-        let transcript: AgentHistory.Transcript?
+private struct AgentSnapshot {
+    struct Stamp: Equatable {
+        let source: AgentHistory.Source
+        let modified: Date?
+        let size: UInt64?
     }
 
-    /// Recheck identity even when the filename and timestamp have not changed.
-    nonisolated private static func read(
-        kind: ResumableAgentKind, pid: pid_t, directory: String, previous: Snapshot?
-    ) async -> Snapshot? {
-        guard let path = AgentConversation.livePath(kind: kind, foregroundPID: pid, directory: directory, includeResume: true),
-              let attributes = try? FileManager.default.attributesOfItem(atPath: path)
+    let target: AgentTarget
+    let stamp: Stamp
+    let transcript: AgentHistory.Transcript?
+}
+
+private extension AgentSnapshot {
+    static func read(_ target: AgentTarget, previous: AgentSnapshot?) async -> AgentSnapshot? {
+        let directory = ProcessInspector.workingDirectory(pid: target.pid) ?? target.path
+        guard let path = AgentConversation.livePath(
+            kind: target.kind,
+            foregroundPID: target.pid,
+            directory: directory,
+            includeResume: true
+        ),
+            let attributes = try? FileManager.default.attributesOfItem(atPath: path)
         else { return nil }
-        let source = AgentHistory.Source(kind: kind, path: path)
-        let stamp = Snapshot.Stamp(source: source, modified: attributes[.modificationDate] as? Date, size: attributes[.size] as? UInt64)
-        if stamp == previous?.stamp { return previous }
-        return Snapshot(stamp: stamp, transcript: AgentHistory.load(source))
+        let source = AgentHistory.Source(kind: target.kind, path: path)
+        let stamp = AgentSnapshot.Stamp(
+            source: source,
+            modified: attributes[.modificationDate] as? Date,
+            size: attributes[.size] as? UInt64
+        )
+        if target == previous?.target, stamp == previous?.stamp { return previous }
+        return AgentSnapshot(target: target, stamp: stamp, transcript: AgentHistory.load(source))
     }
 }
 
@@ -162,29 +182,16 @@ struct AgentTranscriptView: View {
                 ScrollViewReader { proxy in
                     ScrollView {
                         VStack(alignment: .leading, spacing: 16) {
-                            if transcript.partial {
+                            if start == nil, selected == nil {
+                                ForEach(turns.prefix(index).suffix(2)) { earlier in
+                                    messages(earlier)
+                                    Divider().padding(.vertical, 12)
+                                }
+                            }
+                            if transcript.partial, index < 3 {
                                 Text("Earlier messages are outside the preview.").font(.caption).foregroundStyle(.secondary)
                             }
-                            if !turn.prompt.isEmpty {
-                                Text(verbatim: turn.prompt)
-                                    .font(.body.weight(.medium)).lineSpacing(2).textSelection(.enabled)
-                                    .frame(maxWidth: .infinity, alignment: .leading)
-                                    .padding(12).background(MactermTheme.surface, in: RoundedRectangle(cornerRadius: 10))
-                            }
-                            if !turn.tools.isEmpty {
-                                DisclosureGroup("Tool calls (\(turn.tools.count))") {
-                                    Text(verbatim: turn.tools.joined(separator: "  ·  "))
-                                        .textSelection(.enabled).frame(maxWidth: .infinity, alignment: .leading)
-                                }
-                                .font(.callout).foregroundStyle(.secondary)
-                            }
-                            if turn.answer.isEmpty {
-                                Text("No reply saved for this turn.").foregroundStyle(.secondary)
-                            } else {
-                                AgentAnswerView(text: turn.answer) { index in
-                                    proxy.scrollTo(index, anchor: .top)
-                                }
-                            }
+                            messages(turn) { block in proxy.scrollTo(block, anchor: .top) }
                             if let onContinue, !turn.answer.isEmpty {
                                 Button("Continue from This Turn…", systemImage: "arrow.triangle.swap") {
                                     onContinue("User\n\(turn.prompt)\n\n\(transcript.source.kind.productName)\n\(turn.answer)")
@@ -206,11 +213,37 @@ struct AgentTranscriptView: View {
                                 }
                             }
                         }
-                        .frame(maxWidth: .infinity, alignment: .leading).padding(18)
+                        .frame(maxWidth: 820, alignment: .leading)
+                        .padding(.horizontal, 18).padding(.vertical, 24)
+                        .frame(maxWidth: .infinity)
                     }
+                    .defaultScrollAnchor(start == nil && selected == nil ? .bottom : .top)
                 }
                 .id(turn.id)
             }
+        }
+    }
+
+    @ViewBuilder
+    private func messages(_ turn: AgentHistory.Turn, scrollTo: ((Int) -> Void)? = nil) -> some View {
+        if !turn.prompt.isEmpty {
+            Text(verbatim: turn.prompt)
+                .font(.system(size: 14)).lineSpacing(3).textSelection(.enabled)
+                .padding(.horizontal, 16).padding(.vertical, 12)
+                .background(MactermTheme.surface, in: RoundedRectangle(cornerRadius: 16))
+                .frame(maxWidth: .infinity, alignment: .trailing)
+        }
+        if !turn.tools.isEmpty {
+            DisclosureGroup("Tool calls (\(turn.tools.count))") {
+                Text(verbatim: turn.tools.joined(separator: "  ·  "))
+                    .textSelection(.enabled).frame(maxWidth: .infinity, alignment: .leading)
+            }
+            .font(.callout).foregroundStyle(.secondary)
+        }
+        if turn.answer.isEmpty {
+            Text("No reply saved for this turn.").foregroundStyle(.secondary)
+        } else {
+            AgentAnswerView(text: turn.answer, scrollTo: scrollTo)
         }
     }
 }

@@ -205,6 +205,27 @@ final class Pane: Identifiable {
     var taskSteps: [AgentTaskStep] = []
     var reviewDraft = ""
     var reviewPID: pid_t?
+    var reviewTarget: (file: String, turn: AgentHistory.Turn)?
+    var chatDraft = ""
+    private(set) var chatSource: AgentHistory.Source?
+    var chatFocusRequest = 0
+
+    func bindChat(to source: AgentHistory.Source) {
+        guard chatSource != source else { return }
+        chatSource = source
+        chatDraft = ""
+        reviewTarget = nil
+        readingPosition = nil
+    }
+
+    func acceptsChatInput(from source: AgentHistory.Source, pid: pid_t) -> Bool {
+        chatSource == source && liveForegroundPID == pid && agentIcon == source.kind.agentIcon
+            && agentTerminalPID != pid && !awaitingInput && !isReadOnly && !isRemote && !isMirror
+            && !searchState.isVisible && copyModeLabel == nil
+    }
+
+    var agentTerminalPID: pid_t?
+    var agentShellID: UUID?
     var readingPosition: (source: AgentHistory.Source, turn: Int)?
 
     /// The resolved foreground pid of the last local process-table sample.

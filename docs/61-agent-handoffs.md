@@ -13,7 +13,7 @@ The next agent starts a new conversation in the same folder.
 The original tab stays open. Stop any edits in that tab before both agents change the same files.
 
 1. Focus the agent pane if the tab has splits.
-2. To send only part of the conversation, select that text in the terminal.
+2. To send only part of the conversation, open **Agent Terminal** and select the text.
 3. Right-click the tab in the sidebar.
 4. Select **Continue With…**. You can also use this command in the palette.
 5. Select the next agent. You can specify the next step.
@@ -32,11 +32,19 @@ Macterm removes the file after an hour or at the next start after it expires.
 The command works in local project tabs and scratch tabs. Install each agent on your shell's `PATH`.
 The commands are `agy`, `codex`, and `claude`.
 
-## Agent workspace
+## Chat with an agent
 
-Use **Toggle Agent Workspace** (⌘⇧I) to open the panel beside the terminal.
-Drag the divider to change the width. The terminal still accepts input.
-An active agent keeps its terminal width. If necessary, use the horizontal scroll bar or close the panel.
+Start Claude Code, Codex or Antigravity in a local tab.
+When Macterm can match the process to one conversation, the pane shows the chat.
+If the agent has not saved a message yet, use the terminal for the first prompt.
+
+- Enter a message and press Return or select **Send**. The message field puts pasted text on one line.
+- Select **Agent Terminal** to use the agent's own controls. Select **Back to Chat** to return.
+  When the agent reports a request for input, Macterm shows the terminal.
+- Select **Open Shell** to run commands beside the chat. The shell starts in the agent's working folder when available.
+  **Hide Shell** zooms the chat pane. The other panes and their jobs stay open.
+- Use **Toggle Agent Workspace** (⌘⇧I) for **Changes**, **History** and **Inbox**.
+  Drag the divider to change the width.
 
 ### Start a task
 
@@ -57,15 +65,15 @@ The agent can ask for permission to read it. The **Task instructions** section s
 
 ### Read and review
 
-- In **Answer**, use the turn menu to open a previous reply.
+- The chat shows up to three recent turns. Use the turn menu to open an earlier reply.
   **Contents** lists headings, tables and code blocks when there is more than one entry.
   Use **Follow Latest** to return to new replies.
 - Select an edit target to see the answer and the current Git changes together.
   An agent can request an edit that never runs. The checkout can also contain edits from other sources.
 - In **Changes**, select a file and a line. Select **Comment on Line**, then **Add to Prompt**.
   You can collect comments from different files. Select **Refresh** to read the checkout again.
-- Check the draft. **Insert** puts the text on one line in the active agent prompt.
-  Check the prompt in the terminal before you send it. You can also copy the draft.
+- **Insert** adds the draft to the chat message or the active terminal prompt.
+  Check the text before you send it. You can also copy the draft.
 - Use **Continue from This Turn…** to review one prompt and answer before a handoff.
   **Related Agents** switches between open tabs in the same handoff.
   **Task instructions** shows earlier handoffs in order. Use **Add Earlier Context** to include an earlier step in the editable preview.
