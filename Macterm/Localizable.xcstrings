@@ -2936,6 +2936,22 @@
         }
       }
     },
+    "Commands (%lld)" : {
+      "localizations" : {
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "명령어 (%lld)"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "命令 (%lld)"
+          }
+        }
+      }
+    },
     "Comment on Line" : {
       "localizations" : {
         "ko" : {
@@ -3682,6 +3698,22 @@
         }
       }
     },
+    "Edit requests (%lld)" : {
+      "localizations" : {
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "수정 요청 (%lld)"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "编辑请求 (%lld)"
+          }
+        }
+      }
+    },
     "Enable Project Insights" : {
       "localizations" : {
         "ko" : {
@@ -3959,6 +3991,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "未找到文件：%@"
+          }
+        }
+      }
+    },
+    "File reads (%lld)" : {
+      "localizations" : {
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "파일 읽기 (%lld)"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "读取文件 (%lld)"
           }
         }
       }
@@ -8802,6 +8850,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "正在从 Macterm 仓库读取扩展…"
+          }
+        }
+      }
+    },
+    "Recap" : {
+      "localizations" : {
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "요약"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "回顾"
           }
         }
       }

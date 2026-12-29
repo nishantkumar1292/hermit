@@ -39,6 +39,7 @@ When Macterm can match the process to one conversation, the pane shows the chat.
 If the agent has not saved a message yet, use the terminal for the first prompt.
 
 - Enter a message and press Return or select **Send**. The message field puts pasted text on one line.
+- Select **+** to add file paths to your message. Check the paths before you send the message.
 - Select **Agent Terminal** to use the agent's own controls. Select **Back to Chat** to return.
   When the agent reports a request for input, Macterm shows the terminal.
 - Select **Open Shell** to run commands beside the chat. The shell starts in the agent's working folder when available.
@@ -65,16 +66,19 @@ The agent can ask for permission to read it. The **Task instructions** section s
 
 ### Read and review
 
-- The chat shows up to three recent turns. Use the turn menu to open an earlier reply.
+- Scroll through up to 16 recent turns. Long replies can reduce this number.
+  Select the chat title to open the turn menu. Select an earlier reply.
   **Contents** lists headings, tables and code blocks when there is more than one entry.
   Use **Follow Latest** to return to new replies.
+- Claude Code task updates show the event and its reply. The chat also shows completion times and recaps when available.
+- Select an activity row to see the tool names. **Copy Answer** copies the reply without the activity rows.
 - Select an edit target to see the answer and the current Git changes together.
   An agent can request an edit that never runs. The checkout can also contain edits from other sources.
 - In **Changes**, select a file and a line. Select **Comment on Line**, then **Add to Prompt**.
   You can collect comments from different files. Select **Refresh** to read the checkout again.
 - **Insert** adds the draft to the chat message or the active terminal prompt.
   Check the text before you send it. You can also copy the draft.
-- Use **Continue from This Turn…** to review one prompt and answer before a handoff.
+- In the turn menu, select **Continue from This Turn…** to review one prompt and answer before a handoff.
   **Related Agents** switches between open tabs in the same handoff.
   **Task instructions** shows earlier handoffs in order. Use **Add Earlier Context** to include an earlier step in the editable preview.
   Earlier steps stay local unless you include them in the text you send.

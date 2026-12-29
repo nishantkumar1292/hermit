@@ -216,8 +216,39 @@ enum AgentConversation {
             else { return nil }
             role = type == "user" ? "User" : "Assistant"
             content = message["content"] as? String ?? textBlocks(message["content"])
+            if type == "user", let content, isTaskNotification(record, content: content) {
+                guard let update = taskUpdate(content) else { return nil }
+                return ("Task", update)
+            }
         }
         guard let text = content?.trimmingCharacters(in: .whitespacesAndNewlines), !text.isEmpty else { return nil }
         return (role, text)
+    }
+
+    /// Claude records background work as user messages. A person can also paste the same XML.
+    private static func isTaskNotification(_ record: [String: Any], content: String) -> Bool {
+        guard record["turnOrigin"] as? String != "human", record["promptSource"] as? String != "typed" else { return false }
+        return record["turnOrigin"] as? String == "task_notification"
+            || (record["origin"] as? [String: Any])?["kind"] as? String == "task-notification"
+            || (record["promptSource"] as? String == "system" && content.hasPrefix("<task-notification>"))
+    }
+
+    /// Only these fields belong in chat, search results and handoffs. Ignore the routing instructions.
+    private static func taskUpdate(_ envelope: String) -> String? {
+        func field(_ name: String) -> String? {
+            guard let start = envelope.range(of: "<\(name)>")?.upperBound,
+                  let end = envelope[start...].range(of: "</\(name)>")?.lowerBound
+            else { return nil }
+            let value = envelope[start ..< end].trimmingCharacters(in: .whitespacesAndNewlines)
+            return value.isEmpty ? nil : value
+        }
+        let summary = field("summary")
+        guard let event = field("event") else { return summary ?? field("status") }
+        guard var summary, summary != event else { return event }
+        let prefix = "Monitor event: \""
+        if summary.hasPrefix(prefix), summary.hasSuffix("\"") {
+            summary = String(summary.dropFirst(prefix.count).dropLast())
+        }
+        return event + " · " + summary
     }
 }
