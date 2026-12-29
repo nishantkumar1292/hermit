@@ -15,7 +15,7 @@ def test_new_tab_is_active_and_listed(app, fresh_tab):
     assert mine[0]["paneCount"] == 1
 
 
-def test_agent_width_follows_the_foreground_program(app, live_pane):
+def test_agent_width_follows_the_foreground_program(app, fresh_tab, live_pane):
     """A local program with an agent name exercises detection without a login."""
     pane = live_pane["id"]
 
@@ -27,7 +27,20 @@ def test_agent_width_follows_the_foreground_program(app, live_pane):
         app.cli("pane", "key", "cmd+-", "--pane", pane)
     wait_for(lambda: grid()["cols"] > 120, message="a wide shell")
     agent = Path(app.home) / "agy.py"
-    agent.write_text("import os\ninput()\nprint('agent-width', os.get_terminal_size().columns)\n")
+    agent.write_text("""import os
+import signal
+
+input()
+widths = []
+signal.signal(signal.SIGWINCH, lambda *_: widths.append(os.get_terminal_size().columns))
+cols, rows = os.get_terminal_size()
+print('┌' + '─' * (cols - 2) + '┐')
+for row in range(rows):
+    print('│' + f'row {row}'.ljust(cols - 2) + '│')
+print('└' + '─' * (cols - 2) + '┘')
+input()
+print('agent-width', os.get_terminal_size().columns, widths)
+""")
     app.pane_run(f'/bin/sh -c "exec /usr/bin/python3 {agent}"', pane=pane)
     wait_for(lambda: grid()["cols"] == 120, timeout=60, message="the agent width")
 
@@ -39,8 +52,21 @@ def test_agent_width_follows_the_foreground_program(app, live_pane):
         return current["rows"] > rows and current["cols"] == 120
 
     wait_for(resized, message="120 columns after a font change")
+
+    # Scrollback grows while the view has no window. A transient resize on
+    # return makes agents redraw the table even if the final grid is correct.
+    app.cli("tab", "new")
+    wait_for(lambda: grid().get("contentScale") is None, message="the agent tab to detach")
     app.cli("pane", "key", "return", "--pane", pane)
-    wait_for(lambda: "agent-width 120" in (app.pane_text(pane=pane) or ""), message="the program to see 120 columns")
+    wait_for(lambda: "┘" in (app.pane_text(pane=pane) or ""), message="the table in the background tab")
+    app.cli("tab", "select", fresh_tab["id"])
+    wait_for(lambda: grid().get("contentScale"), message="the agent tab to return")
+    wait_for(resized, message="the original agent grid")
+    app.cli("pane", "key", "return", "--pane", pane)
+    wait_for(lambda: "agent-width " in (app.pane_text(pane=pane) or ""), message="the program to report its widths")
+    history = app.pane_text(pane=pane, scrollback=True)
+    assert "agent-width 120 []" in history
+    assert history.count("┌" + "─" * 118 + "┐") == 1
     wait_for(lambda: grid()["cols"] > 120, message="the full shell width")
 
 
