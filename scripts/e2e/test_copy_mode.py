@@ -62,7 +62,7 @@ def test_copy_mode_selects_lines_with_helix_keys(app, live_pane):
     nonce = uuid.uuid4().hex[:8]
     alpha, bravo, charlie = (f"{name}-{nonce}" for name in ("alpha", "bravo", "charlie"))
     app.pane_run(
-        f'/bin/sh -c "printf {alpha}; echo; printf {bravo}; echo; printf {charlie}; echo"',
+        f'/bin/sh -c "printf {alpha}; echo; printf {bravo}; echo; printf charlie-%s {nonce}; echo"',
         pane=pane_id,
     )
     wait_for(lambda: charlie in (app.pane_text(pane=pane_id) or ""), message="the marker lines")
@@ -187,7 +187,7 @@ def test_vim_keys_select_lines_with_visual_line_mode(app, live_pane):
     nonce = uuid.uuid4().hex[:8]
     alpha, bravo, charlie = (f"{name}-{nonce}" for name in ("alpha", "bravo", "charlie"))
     app.pane_run(
-        f'/bin/sh -c "printf {alpha}; echo; printf {bravo}; echo; printf {charlie}; echo"',
+        f'/bin/sh -c "printf {alpha}; echo; printf {bravo}; echo; printf charlie-%s {nonce}; echo"',
         pane=pane_id,
     )
     wait_for(lambda: charlie in (app.pane_text(pane=pane_id) or ""), message="the marker lines")
