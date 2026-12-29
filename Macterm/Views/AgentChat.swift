@@ -9,6 +9,7 @@ struct AgentChat: View {
     let transcript: AgentHistory.Transcript
     let focused: Bool
     let onFocus: () -> Void
+    var lastUpdate: Date?
     @Environment(AppState.self) private var app
     @Environment(WindowState.self) private var window
     @FocusState private var composing: Bool
@@ -20,29 +21,25 @@ struct AgentChat: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            if !pane.taskSteps.isEmpty {
-                DisclosureGroup("Task instructions") {
-                    ScrollView {
-                        ForEach(pane.taskSteps) { step in
-                            Text(verbatim: step.title).font(.headline)
-                            Text(verbatim: step.text).textSelection(.enabled)
-                                .frame(maxWidth: .infinity, alignment: .leading)
-                        }
-                    }
-                    .frame(maxHeight: 200)
+            AgentTranscriptView(
+                transcript: transcript,
+                pane: pane,
+                title: tab.customTitle ?? pane.displayTitle,
+                lastUpdate: lastUpdate,
+                showTerminal: showTerminal,
+                onContinue: { turn in
+                    onFocus()
+                    window.agentHandoff = AgentHandoff(tab: tab, excerpt: turn)
+                },
+                onFile: { file, turn in
+                    onFocus()
+                    pane.reviewTarget = (file, turn)
+                    window.showAgentSection(.changes)
+                },
+                controls: {
+                    controls.labelStyle(.iconOnly)
                 }
-                .padding(.horizontal, 18).padding(.bottom, 10)
-            }
-            AgentTranscriptView(transcript: transcript, pane: pane, title: tab.customTitle ?? pane.displayTitle, onContinue: { turn in
-                onFocus()
-                window.agentHandoff = AgentHandoff(tab: tab, excerpt: turn)
-            }, onFile: { file, turn in
-                onFocus()
-                pane.reviewTarget = (file, turn)
-                window.showAgentSection(.changes)
-            }, controls: {
-                controls.labelStyle(.iconOnly)
-            })
+            )
             composer
         }
         .background(MactermTheme.bg)
@@ -67,13 +64,15 @@ struct AgentChat: View {
         }
     }
 
+    private func showTerminal() {
+        onFocus()
+        pane.agentTerminalPID = pid
+    }
+
     private var controls: some View {
         HStack(spacing: 18) {
-            Button("Agent Terminal", systemImage: "terminal") {
-                onFocus()
-                pane.agentTerminalPID = pid
-            }
-            .help("Agent Terminal")
+            Button("Agent Terminal", systemImage: "terminal", action: showTerminal)
+                .help("Agent Terminal")
             Button(action: toggleShell) {
                 if shell != nil, tab.zoomedPaneID == nil {
                     Label("Hide Shell", systemImage: "rectangle.lefthalf.filled")

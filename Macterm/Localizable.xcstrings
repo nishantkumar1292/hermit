@@ -296,6 +296,22 @@
         }
       }
     },
+    "%@ is working" : {
+      "localizations" : {
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ 작업 중"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ 正在工作"
+          }
+        }
+      }
+    },
     "%@ palette" : {
       "comment" : "A feature of an extension, named in the prompt to uninstall it",
       "localizations" : {
@@ -309,6 +325,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "%@ 面板"
+          }
+        }
+      }
+    },
+    "%@ reported an error" : {
+      "localizations" : {
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@에서 오류를 보고했습니다"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ 报告了错误"
           }
         }
       }
@@ -2968,6 +3000,22 @@
         }
       }
     },
+    "Command requested" : {
+      "localizations" : {
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "명령 실행 요청"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "已请求运行命令"
+          }
+        }
+      }
+    },
     "Commands (%lld)" : {
       "localizations" : {
         "ko" : {
@@ -4023,6 +4071,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "未找到文件：%@"
+          }
+        }
+      }
+    },
+    "File read requested" : {
+      "localizations" : {
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "파일 읽기 요청"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "已请求读取文件"
           }
         }
       }
@@ -5270,6 +5334,38 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "大"
+          }
+        }
+      }
+    },
+    "Last update %@ ago" : {
+      "localizations" : {
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "마지막 업데이트 %@ 전"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "上次更新于 %@ 前"
+          }
+        }
+      }
+    },
+    "Latest tool: %@" : {
+      "localizations" : {
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "최근 도구: %@"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "最近的工具：%@"
           }
         }
       }
@@ -7009,6 +7105,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "没有项目。"
+          }
+        }
+      }
+    },
+    "No reply recorded yet" : {
+      "localizations" : {
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "아직 기록된 답변이 없습니다"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "尚无回复记录"
           }
         }
       }
@@ -13558,6 +13670,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "可视行"
+          }
+        }
+      }
+    },
+    "Waiting for the first update." : {
+      "localizations" : {
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "첫 업데이트를 기다리는 중입니다."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "正在等待首次更新。"
           }
         }
       }
