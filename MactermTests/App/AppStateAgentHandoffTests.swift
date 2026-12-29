@@ -29,7 +29,7 @@ struct AppStateAgentHandoffTests {
         app.noteKeyWindow(window)
         let handoff = try #require(AgentHandoff(tab: source))
         #expect(handoff.source == .antigravity)
-        #expect(AgentHandoff(tab: source, excerpt: "Turn 9")?.selection == "Turn 9")
+        #expect(handoff.selection == nil)
         #expect(handoff.targets == [.codex, .claude])
         let file = folder.appendingPathComponent("name with 'quotes' and $(exit)")
         func send() -> Bool {

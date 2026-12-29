@@ -25,19 +25,12 @@ struct AgentHistoryTests {
         {"type":"assistant","message":{"role":"assistant","content":"Started"}}
         {"type":"user","turnOrigin":"task_notification","promptSource":"system","message":{"role":"user","content":"\(notice)"}}
         {"type":"assistant","message":{"role":"assistant","content":"Two tests remain."}}
-        {"type":"system","subtype":"turn_duration","durationMs":1423,"timestamp":"2026-12-29T12:22:03.182Z"}
-        {"type":"system","subtype":"away_summary","content":"Waiting for tests."}
         {"type":"user","origin":{"kind":"task-notification"},"message":{"role":"user","content":"\(done)"}}
         """)
         let source = AgentHistory.Source(kind: .claude, path: file.path)
         let transcript = try #require(AgentHistory.load(source))
         #expect(transcript.turns.map(\.prompt) == ["Watch the build", "Lint passed · Build 42", "Build complete"])
-        #expect(transcript.turns.map(\.isTask) == [false, true, true])
-        let update = try #require(transcript.turns.first { $0.isTask })
-        #expect(update.answer == "Two tests remain.")
-        #expect(update.durationMS == 1423)
-        #expect(update.finishedAt != nil)
-        #expect(update.recap == "Waiting for tests.")
+        #expect(transcript.turns[1].answer == "Two tests remain.")
         #expect(AgentHistory.search(query: "InternalRule", home: root.path).isEmpty)
         let handoff = try #require(AgentConversation.readTranscript(path: file.path, kind: .claude))
         #expect(handoff.contains("Task: Lint passed · Build 42"))
@@ -56,32 +49,17 @@ struct AgentHistoryTests {
         """)
         let transcript = try #require(AgentHistory.load(.init(kind: .claude, path: file.path)))
         #expect(transcript.turns.map(\.prompt) == [example, "Example"])
-        #expect(transcript.turns.map(\.isTask) == [false, true])
         #expect(transcript.turns.last?.answer == "OK")
     }
 
     @Test
-    func shortUpdatesStayTogetherAndLargeRepliesRemainAvailableByTurn() {
-        var turns = (0 ..< 20).map { AgentHistory.Turn(id: $0, prompt: "Check", steps: [.init(text: "OK")]) }
-        func transcript() -> AgentHistory.Transcript {
-            .init(source: .init(kind: .claude, path: "/demo"), turns: turns, partial: false, project: "demo")
-        }
-        #expect(transcript().recentTurns.map(\.id) == Array(4 ..< 20))
-        turns[14].steps[0].text = String(repeating: "x", count: 20000)
-        #expect(transcript().recentTurns.map(\.id) == Array(15 ..< 20))
-        #expect(transcript().turns[14].answer.count == 20000)
-        turns[19].steps = turns[14].steps
-        #expect(transcript().recentTurns.map(\.id) == [19])
-    }
-
-    @Test
-    func liveUpdatesAddToTheCurrentTurnAndKeepToolsBetweenReplies() throws {
+    func savedHistoryKeepsTableRowsTogetherAndOmitsToolRequests() throws {
         defer { try? FileManager.default.removeItem(at: root) }
         let path = "live.jsonl"
         let prompt = #"{"type":"user","message":{"role":"user","content":"Compare builds"}}"#
         let file = try write(path, prompt)
         let source = AgentHistory.Source(kind: .claude, path: file.path)
-        let before = try #require(AgentHistory.load(source)?.recentTurns.last)
+        let before = try #require(AgentHistory.load(source)?.turns.last)
         let blocks = #"{"type":"text","text":"Reading"},{"type":"tool_use","name":"Read"},"#
             + #"{"type":"text","text":"|A|B|"},{"type":"text","text":"|---|---|"},{"type":"text","text":"|1|2|"}"#
         let reply = """
@@ -89,30 +67,17 @@ struct AgentHistoryTests {
         {"type":"assistant","message":{"role":"assistant","content":[\(blocks)]}}
         """
         try write(path, reply)
-        let current = try #require(AgentHistory.load(source)?.recentTurns.last)
+        let current = try #require(AgentHistory.load(source)?.turns.last)
         #expect(current.id == before.id)
-        #expect(current.displaySteps == [.init(text: "Reading", tools: ["Read"]), .init(text: "|A|B|\n|---|---|\n|1|2|")])
+        #expect(current.answer == "Reading\n|A|B|\n|---|---|\n|1|2|")
         try write(path, reply + "\n" + prompt)
-        let next = try #require(AgentHistory.load(source)?.recentTurns.last)
+        let next = try #require(AgentHistory.load(source)?.turns.last)
         #expect(next.id != current.id)
         #expect(next.answer.isEmpty)
     }
 
     @Test
-    func longRunsKeepTheLatestActivityInOrderAndRetainAllText() {
-        var turn = AgentHistory.Turn(id: 0, prompt: "Build")
-        for index in 1 ... 24 {
-            turn.appendText("Step \(index)")
-            turn.appendTool("Bash")
-        }
-        #expect(turn.displaySteps.count == 16)
-        #expect(turn.displaySteps.last?.text == "Step 24")
-        #expect(turn.displaySteps.flatMap(\.tools).count == 24)
-        #expect(turn.displaySteps.map(\.text).joined(separator: "\n\n") == turn.answer)
-    }
-
-    @Test
-    func claudeKeepsTheWholeAnswerAndOnlyExplicitEditTargets() throws {
+    func claudeHistoryKeepsTheWholeAnswerAndOmitsInternalBlocks() throws {
         defer { try? FileManager.default.removeItem(at: root) }
         let text = String(repeating: "明", count: 12500)
         let file = try write(".claude/projects/repo/sample.jsonl", """
@@ -132,9 +97,7 @@ struct AgentHistoryTests {
         #expect(transcript.turns.count == 1)
         let turn = try #require(transcript.turns.first)
         #expect(turn.id == 0 && turn.prompt == "Compare builds")
-        #expect(turn.files == ["a.swift"])
         #expect(turn.answer == "First\n\n" + text)
-        #expect(turn.displaySteps == [.init(text: "First", tools: ["Edit", "Read"]), .init(text: text)])
         let brief = try #require(AgentConversation.readTranscript(path: file.path, kind: .claude))
         #expect(brief.contains("[Message truncated]"))
         #expect(!brief.contains("private"))
@@ -158,7 +121,6 @@ struct AgentHistoryTests {
         #expect(transcript.turns.map(\.answer) == ["Done", "Done"])
         let offset = turn.utf8.prefix { $0 != 10 }.count + 1
         #expect(transcript.turns.map(\.id) == [offset, offset + turn.utf8.count + 1])
-        #expect(transcript.turns.first?.files == ["file.swift"])
     }
 
     @Test
@@ -198,36 +160,6 @@ struct AgentHistoryTests {
     }
 
     @Test
-    func antigravityShowsTheLatestRequestBeforeTheFirstReply() throws {
-        defer { try? FileManager.default.removeItem(at: root) }
-        let path = ".gemini/antigravity-cli/brain/run/.system_generated/logs/transcript.jsonl"
-        var log = #"{"type":"USER_INPUT","source":"USER_EXPLICIT","content":"<USER_REQUEST>Compare builds</USER_REQUEST>"}"#
-        func request(_ tool: String, _ args: String) throws -> AgentHistory.Turn {
-            log += """
-
-            {"type":"PLANNER_RESPONSE","source":"MODEL","status":"DONE","thinking":"private","tool_calls":[{"name":"\(tool)","args":\(
-                args
-            )}]}
-            {"type":"GENERIC","source":"MODEL","content":"private output"}
-            """
-            let file = try write(path, log)
-            let source = AgentHistory.Source(kind: .antigravity, path: file.path)
-            return try #require(AgentHistory.load(source)?.turns.last)
-        }
-        let first = try request("read_file", #"{"Path":"/tmp/HermitHandoffs/brief.txt"}"#)
-        #expect(first.toolDetail == nil)
-        let next = try request("run_command", #"{"CommandLine":"private","toolSummary":"Comparing builds"}"#)
-        #expect(next.toolDetail == "Comparing builds")
-        #expect(next.steps.last?.tools == ["read_file", "run_command"])
-        #expect(next.answer.isEmpty)
-        #expect(try request("run_command", #"{"CommandLine":"private","toolSummary":"Run private"}"#).toolDetail == nil)
-        #expect(try request("run_command", #"{"CommandLine":"private","toolSummary":"one\ntwo"}"#).toolDetail == nil)
-        #expect(try request("call_mcp_tool", #"{"ToolName":"get_builds"}"#).toolDetail == "get_builds")
-        #expect(try request("read_file", #"{"Path":"/tmp/project/Build.md"}"#).toolDetail == "Build.md")
-        #expect(try request("unknown", "{}").toolDetail == nil)
-    }
-
-    @Test
     func searchSkipsChildrenPrivateFilesAndLinksButKeepsHealthyResults() throws {
         defer { try? FileManager.default.removeItem(at: root) }
         let agent = ".gemini/antigravity-cli/brain/"
@@ -254,7 +186,6 @@ struct AgentHistoryTests {
         #expect(results.map(\.source.path) == [primary.path])
         let match = try #require(results.first)
         let transcript = try #require(AgentHistory.load(match.source))
-        #expect(transcript.turns.first?.files == ["README"])
         #expect(transcript.turns.first?.prompt == "marigold")
     }
 
@@ -286,7 +217,6 @@ struct AgentHistoryTests {
         let file = try write(path, prefix + message + "\n{")
         let source = AgentHistory.Source(kind: .codex, path: file.path)
         let recent = try #require(AgentHistory.load(source))
-        #expect(recent.partial)
         #expect(recent.turns.first?.id == prefix.utf8.count)
         try write(path, #"{"type":"session_meta","payload":{"ephemeral":true}}"# + "\n" + prefix + message)
         #expect(AgentHistory.load(source) == nil)
