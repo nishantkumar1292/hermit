@@ -47,6 +47,18 @@ struct AgentHandoffSheet: View {
                     HStack {
                         Text(origin).font(.subheadline.weight(.medium))
                         Spacer()
+                        if !request.steps.isEmpty {
+                            Menu("Add Earlier Context") {
+                                ForEach(Array(request.steps.enumerated()), id: \.element.id) { index, step in
+                                    Button {
+                                        context += (context.isEmpty ? "" : "\n\n") + step.text
+                                    } label: {
+                                        Text(verbatim: "\(index + 1)   \(step.title)")
+                                    }
+                                }
+                            }
+                            .menuStyle(.borderlessButton).fixedSize()
+                        }
                         Button("Clear") { context = "" }
                             .buttonStyle(.link)
                             .disabled(context.isEmpty)
@@ -128,8 +140,13 @@ struct AgentHandoffSheet: View {
 
     private func send() {
         do {
-            let file = try AgentHandoffFile.write(request.brief(context: context, nextStep: nextStep))
-            guard appState.continueAgent(request, with: target, file: file, in: window, projects: projectStore.projects) else {
+            let brief = request.brief(context: context, nextStep: nextStep)
+            let file = try AgentHandoffFile.write(brief)
+            let reviewed = [nextStep, context].filter { !$0.isEmpty }.joined(separator: "\n\n")
+            guard appState.continueAgent(
+                request, with: target, delivery: (file, reviewed), in: window, projects: projectStore.projects
+            )
+            else {
                 _ = unlink(file.path)
                 failure = String(localized: "The source pane or folder changed. Open the handoff again.")
                 return

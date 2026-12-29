@@ -19,6 +19,11 @@ enum ProjectPath: Equatable {
     case local(String)
     case remote(user: String?, host: String, directory: String)
 
+    /// Foundation can shorten these paths. Git, agents and O_NOFOLLOW_ANY use the physical path.
+    static func physicalTemporaryPath(_ value: String) -> String {
+        value.hasPrefix("/tmp/") || value.hasPrefix("/var/") ? "/private" + value : value
+    }
+
     /// Parse an scp-style path string. Returns nil for anything that is
     /// neither a valid local path (absolute or `~`-prefixed) nor a well-formed
     /// remote spec.

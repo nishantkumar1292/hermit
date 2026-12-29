@@ -4,6 +4,15 @@ import Testing
 
 @MainActor
 struct HotkeysTests {
+    @Test
+    func agentCommandsHaveDistinctBindings() {
+        for (action, key) in [(HotkeyAction.toggleAgentWorkspace, "i"), (.agentHistory, "f"), (.newAgentTask, "n")] {
+            #expect(action.defaultShortcut == "cmd+shift+" + key)
+            #expect(HotkeyRegistry.parseShortcut(action.defaultShortcut) != nil)
+            #expect(HotkeyAction.allCases.count(where: { $0.defaultShortcut == action.defaultShortcut }) == 1)
+        }
+    }
+
     // MARK: - parseShortcut
 
     @Test

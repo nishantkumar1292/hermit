@@ -288,6 +288,16 @@ extension AppCommand {
             return { ctx.appState.collapseAllProjects() }
         case .toggleSidebar:
             return { ctx.appState.sidebarVisible.toggle() }
+        case .toggleAgentWorkspace:
+            guard let window = ctx.appState.keyWindow else { return nil }
+            return { window.showsAgentWorkspace.toggle() }
+        case .agentHistory,
+             .agentInbox:
+            guard let window = ctx.appState.keyWindow else { return nil }
+            return { window.showAgentSection(self == .agentHistory ? .history : .inbox) }
+        case .newAgentTask:
+            guard let window = ctx.appState.keyWindow, let current, !Project.isSynthetic(current.id), !current.isRemote else { return nil }
+            return { window.newAgentProject = current }
         case .toggleProjectMemory:
             // Only while Project Insights is on (Settings → Intelligence),
             // and never below macOS 26. With no action the command is not in

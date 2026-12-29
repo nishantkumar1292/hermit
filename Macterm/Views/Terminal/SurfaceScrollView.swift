@@ -53,6 +53,21 @@ final class SurfaceScrollView: NSScrollView {
 
     private let spacer = ScrollDocument()
     var onMarginClick: (() -> Void)?
+    private var agentGridWidth: CGFloat?
+
+    /// A narrower pty makes inline agents print old replies into scrollback.
+    /// Keep the live grid intact while the user opens or resizes the workspace.
+    func preserveAgentGrid(_ preserve: Bool) {
+        guard preserve != (agentGridWidth != nil) else { return }
+        if preserve {
+            guard surfaceView.surface != nil, surfaceView.frame.width > 0 else { return }
+            agentGridWidth = surfaceView.frame.width
+        } else {
+            agentGridWidth = nil
+        }
+        needsLayout = true
+    }
+
     var limitAgentWidth = false {
         didSet {
             if limitAgentWidth != oldValue { needsLayout = true }
@@ -259,6 +274,10 @@ final class SurfaceScrollView: NSScrollView {
     /// position the cursor. The scroll bar stays at the edge of the pane.
     private func layoutSurface() {
         let visible = contentView.documentVisibleRect
+        if let agentGridWidth {
+            surfaceView.frame = Self.preservedFrame(in: visible, width: agentGridWidth)
+            return
+        }
         guard limitAgentWidth, let surface = surfaceView.surface else {
             surfaceView.frame = visible
             return
@@ -289,13 +308,19 @@ final class SurfaceScrollView: NSScrollView {
         let docHeight = Self.documentHeight(
             total: total, len: len, cellHeight: cellHeight, viewportHeight: viewportHeight
         )
-        if spacer.frame.height != docHeight || spacer.frame.width != contentView.bounds.width {
-            spacer.frame = NSRect(x: 0, y: 0, width: contentView.bounds.width, height: docHeight)
+        let width = max(contentView.bounds.width, agentGridWidth ?? 0)
+        let overflows = width > contentView.bounds.width
+        if hasHorizontalScroller != overflows {
+            hasHorizontalScroller = overflows
+            contentView.clipsToBounds = overflows
+        }
+        if spacer.frame.height != docHeight || spacer.frame.width != width {
+            spacer.frame = NSRect(x: 0, y: 0, width: width, height: docHeight)
         }
 
         if !isLiveScrolling {
             let y = Self.documentOffsetY(total: total, offset: offset, len: len, cellHeight: cellHeight)
-            contentView.scroll(to: NSPoint(x: 0, y: y))
+            contentView.scroll(to: NSPoint(x: overflows ? contentView.bounds.minX : 0, y: y))
             reflectScrolledClipView(contentView)
         }
         layoutSurface()
@@ -468,6 +493,10 @@ final class SurfaceScrollView: NSScrollView {
 // MARK: - Pure geometry
 
 extension SurfaceScrollView {
+    nonisolated static func preservedFrame(in viewport: CGRect, width: CGFloat) -> CGRect {
+        CGRect(x: max(0, floor((viewport.width - width) / 2)), y: viewport.minY, width: width, height: viewport.height)
+    }
+
     /// Keep the padding and any partial cell that Ghostty measured. Removing
     /// whole columns preserves both, including with asymmetric user padding.
     /// Use the measured width even while a split moves to a new width.

@@ -166,6 +166,7 @@ private struct SecureInputBadge: View {
 /// stored instance so SwiftUI lifecycle events (tab switches, split reshapes)
 /// don't destroy the underlying ghostty surface.
 private struct TerminalSurface: NSViewRepresentable {
+    @Environment(WindowState.self) private var window: WindowState?
     let pane: Pane
     let codexThreadID: String?
     let limitWidth: Bool
@@ -233,6 +234,7 @@ private struct TerminalSurface: NSViewRepresentable {
         let host = SurfaceHost()
         let scroll = pane.ensureScrollView()
         scroll.limitAgentWidth = limitWidth
+        scroll.preserveAgentGrid(window?.showsAgentWorkspace == true && pane.displayAgentIcon != nil)
         attach(scroll, to: host)
         let view = scroll.surfaceView
         configure(view)
@@ -284,6 +286,7 @@ private struct TerminalSurface: NSViewRepresentable {
     func updateNSView(_ host: SurfaceHost, context: Context) {
         let scroll = pane.ensureScrollView()
         scroll.limitAgentWidth = limitWidth
+        scroll.preserveAgentGrid(window?.showsAgentWorkspace == true && pane.displayAgentIcon != nil)
         attach(scroll, to: host)
         let view = scroll.surfaceView
         configure(view)

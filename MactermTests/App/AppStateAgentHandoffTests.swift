@@ -29,16 +29,21 @@ struct AppStateAgentHandoffTests {
         app.noteKeyWindow(window)
         let handoff = try #require(AgentHandoff(tab: source))
         #expect(handoff.source == .antigravity)
+        #expect(AgentHandoff(tab: source, excerpt: "Turn 9")?.selection == "Turn 9")
         #expect(handoff.targets == [.codex, .claude])
         let file = folder.appendingPathComponent("name with 'quotes' and $(exit)")
         func send() -> Bool {
-            app.continueAgent(handoff, with: .codex, file: file, in: window, projects: [project])
+            app.continueAgent(handoff, with: .codex, delivery: (file, "Reviewed context"), in: window, projects: [project])
         }
         #expect(send())
         let destination = try #require(app.selectedTab(for: project.id, in: window))
         #expect(workspace.tabs.map(\.id) == [source.id, destination.id, sibling.id])
+        #expect(source.agentTaskID == destination.agentTaskID)
+        #expect(sibling.agentTaskID != destination.agentTaskID)
         let receiving = try #require(destination.focusedPane)
         #expect(receiving.projectPath == worktree.path)
+        #expect(receiving.taskSteps.map(\.text) == ["Reviewed context"])
+        #expect(pane.taskSteps.isEmpty)
         #expect(receiving.command == ResumableAgentKind.codex.handoffCommand)
         #expect(receiving.env == ["HERMIT_HANDOFF": file.path])
         #expect(source.focusedPane === pane)
@@ -46,6 +51,15 @@ struct AppStateAgentHandoffTests {
         pane.applyForegroundRefresh(name: "agy", foregroundPID: 999_997)
         #expect(!send())
         #expect(workspace.tabs.count == 3)
+
+        receiving.applyForegroundRefresh(name: "codex", foregroundPID: 999_996)
+        let next = try #require(AgentHandoff(tab: destination))
+        #expect(!next.brief(context: "New context", nextStep: "").contains("Reviewed context"))
+        #expect(app.continueAgent(next, with: .claude, delivery: (file, "New context"), in: window, projects: [project]))
+        let last = try #require(app.selectedTab(for: project.id, in: window))
+        #expect(last.agentTaskID == source.agentTaskID)
+        #expect(last.focusedPane?.taskSteps.map(\.text) == ["Reviewed context", "New context"])
+        #expect(receiving.taskSteps.count == 1)
     }
 
     @Test

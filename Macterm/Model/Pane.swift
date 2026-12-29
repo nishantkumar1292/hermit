@@ -164,11 +164,16 @@ final class Pane: Identifiable {
     /// Claude leaving the foreground, or `destroySurface`. The OSC 7501 flag
     /// clears when the program leaves `blocked`, the shell returns to a prompt,
     /// the remote link stops, or `destroySurface`.
-    private var notificationAwaitingInput = false
-    private var programAwaitingInput = false
+    private var notificationRequest: AgentRequest?
+    private(set) var programRequests: [AgentRequest] = []
+
+    var inputRequests: [AgentRequest] {
+        if let notificationRequest, programRequests.isEmpty { return [notificationRequest] }
+        return programRequests
+    }
 
     var awaitingInput: Bool {
-        notificationAwaitingInput || programAwaitingInput
+        notificationRequest != nil || !programRequests.isEmpty
     }
 
     /// Read a desktop notification for an open question of Claude Code
@@ -179,7 +184,7 @@ final class Pane: Identifiable {
     /// notification that comes before the next poll still sees Claude.
     func noteDesktopNotification(body: String) {
         guard !isMirror, agentIcon == .claude, ClaudeCodeNotice.asksForAnswer(body: body) else { return }
-        notificationAwaitingInput = true
+        notificationRequest = AgentRequest(kind: nil, detail: body)
     }
 
     /// Input went to the pty: a typed key, a paste, `pane run`, `pane key`.
@@ -190,12 +195,17 @@ final class Pane: Identifiable {
     func clearAwaitingInput() {
         // Only on a change: an @Observable write invalidates its readers even
         // when the value stays, and this runs on every key.
-        if notificationAwaitingInput { notificationAwaitingInput = false }
+        if notificationRequest != nil { notificationRequest = nil }
     }
 
     /// The foreground pid `agentIcon` was computed for.
-    @ObservationIgnored
     private var agentIconPID: pid_t?
+
+    /// Keep unsent edits and the reading position across tab changes, in memory only.
+    var taskSteps: [AgentTaskStep] = []
+    var reviewDraft = ""
+    var reviewPID: pid_t?
+    var readingPosition: (source: AgentHistory.Source, turn: Int)?
 
     /// The resolved foreground pid of the last local process-table sample.
     var liveForegroundPID: pid_t? {
@@ -535,8 +545,8 @@ final class Pane: Identifiable {
             programTitle = nil
             programTitlePID = nil
         }
-        if foregroundIsShell, programAwaitingInput {
-            programAwaitingInput = false
+        if foregroundIsShell, !programRequests.isEmpty {
+            programRequests = []
         }
         applyForegroundExecutionState(
             name: name,
@@ -580,7 +590,7 @@ final class Pane: Identifiable {
     }
 
     func markCommandFinished() {
-        if programAwaitingInput { programAwaitingInput = false }
+        if !programRequests.isEmpty { programRequests = [] }
         executionState = executionTracker.markCommandFinished(currentState: executionState)
         cancelActivityQuietPollIfNeeded()
     }
@@ -592,9 +602,8 @@ final class Pane: Identifiable {
     func applyProgramStatus(_ records: [MactermProtocol.ProgramRecord]) -> Bool {
         guard !isMirror else { return false }
         let summary = TerminalProgramStatusSummary(records: records)
-        if programAwaitingInput != summary.awaitingInput {
-            programAwaitingInput = summary.awaitingInput
-        }
+        let requests = records.compactMap(AgentRequest.init(record:))
+        if programRequests != requests { programRequests = requests }
         let update = executionTracker.applyProgramStatus(
             summary.execution,
             currentState: executionState
@@ -608,7 +617,7 @@ final class Pane: Identifiable {
     /// Clear OSC 7501 program status ownership and any blocked flag when the
     /// surface is torn down or a remote connection drops.
     func clearProgramStatus() {
-        if programAwaitingInput { programAwaitingInput = false }
+        if !programRequests.isEmpty { programRequests = [] }
         executionState = executionTracker.clearProgramStatus(currentState: executionState)
         cancelActivityQuietPollIfNeeded()
     }

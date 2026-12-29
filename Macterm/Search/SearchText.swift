@@ -24,6 +24,12 @@ struct SearchText {
     /// shorter of two equal matches.
     let length: Int
 
+    /// Offset in the source text of the first contiguous, folded phrase.
+    func phraseOffset(_ phrase: [UInt32]) -> Int? {
+        guard !phrase.isEmpty, let range = scalars.firstRange(of: phrase) else { return nil }
+        return Int(sourceOffsets[range.lowerBound])
+    }
+
     init(_ string: String) {
         var scalars: [UInt32] = []
         var bonus: [Int16] = []

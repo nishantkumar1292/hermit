@@ -17,6 +17,19 @@ extension ResumableAgentKind {
     }
 }
 
+/// The local task history is independent of the text approved for the next provider.
+struct AgentTaskStep: Identifiable {
+    let id = UUID()
+    let source: ResumableAgentKind?
+    let target: ResumableAgentKind
+    let text: String
+
+    var title: String {
+        guard let source else { return target.productName }
+        return "\(source.productName) → \(target.productName)"
+    }
+}
+
 /// Capture the identity of the pane when the user opens the sheet. A different
 /// tab can be active, and several agents can have the same working directory.
 struct AgentHandoff: Identifiable {
@@ -30,6 +43,7 @@ struct AgentHandoff: Identifiable {
     let directory: String
     let selection: String?
     let viewport: String?
+    let steps: [AgentTaskStep]
 
     var targets: [ResumableAgentKind] {
         [.codex, .antigravity, .claude].filter { $0 != source }
@@ -44,7 +58,7 @@ struct AgentHandoff: Identifiable {
     }
 
     @MainActor
-    init?(tab: TerminalTab) {
+    init?(tab: TerminalTab, excerpt: String? = nil) {
         guard Self.canStart(in: tab), let pane = tab.focusedPane,
               let kind = ResumableAgentKind(agentIcon: pane.agentIcon), let pid = pane.liveForegroundPID
         else { return nil }
@@ -53,9 +67,10 @@ struct AgentHandoff: Identifiable {
         paneID = pane.id
         self.pid = pid
         source = kind
+        steps = pane.taskSteps
         title = tab.customTitle ?? pane.sidebarSegmentTitle
         directory = ProcessInspector.workingDirectory(pid: pid) ?? pane.liveLocalWorkingDirectory() ?? pane.projectPath
-        selection = Self.excerpt(pane.nsView?.selectedText())
+        selection = Self.excerpt(excerpt ?? pane.nsView?.selectedText())
         viewport = Self.excerpt(pane.nsView?.readText(scrollback: false))
     }
 
@@ -89,7 +104,7 @@ extension AppState {
     func continueAgent(
         _ handoff: AgentHandoff,
         with target: ResumableAgentKind,
-        file: URL,
+        delivery: (file: URL, brief: String),
         in window: WindowState,
         projects: [Project]
     ) -> Bool {
@@ -111,8 +126,11 @@ extension AppState {
             projectID: projectID,
             sessionSlug: (root as NSString).lastPathComponent,
             command: target.handoffCommand,
-            env: ["HERMIT_HANDOFF": file.path]
+            env: ["HERMIT_HANDOFF": delivery.file.path]
         )
+        tab.agentTaskID = workspace.tabs[index].agentTaskID
+        let step = AgentTaskStep(source: handoff.source, target: target, text: delivery.brief)
+        tab.focusedPane?.taskSteps = handoff.steps + [step]
         workspace.tabs.insert(tab, at: index + 1)
         window.expandedProjects.insert(projectID)
         selectProject(projectID, in: window)

@@ -46,6 +46,19 @@ struct AgentConversationTests {
     }
 
     @Test
+    func claudeCanUseThePhysicalPathOfATemporaryProject() throws {
+        let home = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        let folder = home.appendingPathComponent(".claude/projects/-private-tmp-demo")
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: home) }
+        let file = folder.appendingPathComponent("session.jsonl")
+        try Data().write(to: file)
+        for path in ["/tmp/demo", "/private/tmp/demo"] {
+            #expect(AgentConversation.claudeFiles(home: home.path, directory: path, id: "session") == [file.path])
+        }
+    }
+
+    @Test
     func rejectsAmbiguousOpenFiles() throws {
         let home = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         let projects = home.appendingPathComponent(".claude/projects/repo")

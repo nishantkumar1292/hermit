@@ -5,6 +5,8 @@ import Foundation
 final class TerminalTab: Identifiable {
     let id: UUID
     var customTitle: String?
+    /// Connect open tabs that belong to the same handoff chain.
+    var agentTaskID = UUID()
     var splitRoot: SplitNode
     var focusedPaneID: UUID?
     /// When set, the split tree renders only this pane (zoom). The tree

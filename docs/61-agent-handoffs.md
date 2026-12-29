@@ -32,6 +32,60 @@ Macterm removes the file after an hour or at the next start after it expires.
 The command works in local project tabs and scratch tabs. Install each agent on your shell's `PATH`.
 The commands are `agy`, `codex`, and `claude`.
 
+## Agent workspace
+
+Use **Toggle Agent Workspace** (⌘⇧I) to open the panel beside the terminal.
+Drag the divider to change the width. The terminal still accepts input.
+An active agent keeps its terminal width. If necessary, use the horizontal scroll bar or close the panel.
+
+### Start a task
+
+1. Open a local project.
+2. Select **New Agent Task…** (⌘⇧N).
+3. Check the project, the folder and the agent. You can give the tab a name.
+4. Enter the task. Use **Reference Files…** to include paths to files in the project.
+5. To keep edits separate, select **Use a new Git worktree** at a repository root.
+6. Check the branch name and the folder. Select **Start** for the agent.
+
+The new worktree starts at the latest commit. It does not include uncommitted changes or new files.
+Check that the files the agent needs are in that commit.
+The branch and the worktree stay on disk when you close the tab.
+Without a new worktree, other agents can change the same files.
+
+Macterm puts the instructions and file paths in a private temporary file.
+The agent can ask for permission to read it. The **Task instructions** section shows the text in the open tab.
+
+### Read and review
+
+- In **Answer**, use the turn menu to open a previous reply.
+  **Contents** lists headings, tables and code blocks when there is more than one entry.
+  Use **Follow Latest** to return to new replies.
+- Select an edit target to see the answer and the current Git changes together.
+  An agent can request an edit that never runs. The checkout can also contain edits from other sources.
+- In **Changes**, select a file and a line. Select **Comment on Line**, then **Add to Prompt**.
+  You can collect comments from different files. Select **Refresh** to read the checkout again.
+- Check the draft. **Insert** puts the text on one line in the active agent prompt.
+  Check the prompt in the terminal before you send it. You can also copy the draft.
+- Use **Continue from This Turn…** to review one prompt and answer before a handoff.
+  **Related Agents** switches between open tabs in the same handoff.
+  **Task instructions** shows earlier handoffs in order. Use **Add Earlier Context** to include an earlier step in the editable preview.
+  Earlier steps stay local unless you include them in the text you send.
+  The links, drafts and task instructions in the panel last only for the open session.
+
+### Find a message or a request
+
+Use **Search Agent History** (⌘⇧F) to search local messages from the three supported agents.
+The search reads up to the last 1 MiB of each of the 100 most recent conversation files.
+It shows up to 50 results. If there is no exact phrase, the search can match letters across words. Select a result to read that turn. This action does not resume the agent.
+Macterm does not save a search index.
+
+To see pending requests, select **Agent Inbox** or the request count above the running tabs.
+Select a request to open its pane. Answer the request in the terminal.
+The details depend on the information that the program supplies.
+
+If Macterm cannot identify one local conversation for a pane, use the terminal or **History**.
+Remote panes use the terminal for output and code review.
+
 ## Share skills and MCP servers
 
 The handoff shows tools that the next agent lacks in its user settings.

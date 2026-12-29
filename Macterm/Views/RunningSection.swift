@@ -123,6 +123,7 @@ struct RunningSection<RowMenu: View>: View {
 private struct RunningSectionHeader: View {
     let runningCount: Int
     let needsYouCount: Int
+    @Environment(WindowState.self) private var window
 
     var body: some View {
         HStack(spacing: 4) {
@@ -132,12 +133,19 @@ private struct RunningSectionHeader: View {
             Text(verbatim: runningCount > 0 ? runningCount.formatted() : "")
                 .monospacedDigit()
             Spacer(minLength: 0)
-            HStack(spacing: 3) {
-                Image(systemName: "questionmark.bubble.fill")
-                    .foregroundStyle(MactermTheme.warning)
-                Text(verbatim: needsYouCount.formatted())
-                    .monospacedDigit()
+            Button {
+                window.showAgentSection(.inbox)
+            } label: {
+                HStack(spacing: 3) {
+                    Image(systemName: "questionmark.bubble.fill")
+                        .foregroundStyle(MactermTheme.warning)
+                    Text(verbatim: needsYouCount.formatted())
+                        .monospacedDigit()
+                }
             }
+            .buttonStyle(.plain)
+            .disabled(needsYouCount == 0)
+            .help(AppCommand.agentInbox.title)
             .opacity(needsYouCount > 0 ? 1 : 0)
             .accessibilityElement(children: .ignore)
             .accessibilityLabel(TabStatus.needsYou.label ?? "")
@@ -186,6 +194,10 @@ private struct RunningSectionRow: View {
         return title.hasSuffix(suffix) ? String(title.dropLast(suffix.count)) : title
     }
 
+    private var request: AgentRequest? {
+        tab.splitRoot.allPanes().first(where: \.awaitingInput)?.inputRequests.first
+    }
+
     private var background: Color {
         if isActive { return MactermTheme.fg.opacity(0.14) }
         if entry.status == .needsYou { return MactermTheme.warning.opacity(0.14) }
@@ -229,7 +241,7 @@ private struct RunningSectionRow: View {
         }
         .buttonStyle(.plain)
         .background(RowHoverTracker(isHovered: $isHovered))
-        .help(title)
+        .help(request?.detail ?? title)
         .accessibilityValue(entry.status.label ?? "")
         .accessibilityAddTraits(isActive ? .isSelected : [])
     }
@@ -247,7 +259,7 @@ private struct RunningSectionRow: View {
     /// Needs You, Failed or Done, as a word and a shape.
     private var statusLabel: some View {
         HStack(spacing: 3) {
-            Text(entry.status.label ?? "")
+            Text(entry.status == .needsYou ? request?.label ?? entry.status.label ?? "" : entry.status.label ?? "")
                 .fontWeight(entry.status == .needsYou ? .semibold : .regular)
             if let symbol = entry.status.runningSectionSymbol {
                 Image(systemName: symbol)
