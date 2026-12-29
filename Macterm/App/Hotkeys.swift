@@ -17,6 +17,10 @@ enum HotkeyAction: String, CaseIterable, Identifiable {
     case splitDown = "split_down"
     case splitAuto = "split_auto"
     case toggleSidebar = "toggle_sidebar"
+    case toggleAgentWorkspace = "toggle_agent_workspace"
+    case agentHistory = "agent_history"
+    case agentInbox = "agent_inbox"
+    case newAgentTask = "new_agent_task"
     case toggleProjectMemory = "toggle_project_memory"
     case toggleToolbar = "toggle_toolbar"
     case recentTab = "recent_tab"
@@ -125,6 +129,10 @@ enum HotkeyAction: String, CaseIterable, Identifiable {
         case .splitRight: "cmd+d"
         case .splitDown: "cmd+shift+d"
         case .splitAuto: "none"
+        case .toggleAgentWorkspace: "cmd+shift+i"
+        case .agentHistory: "cmd+shift+f"
+        case .agentInbox: "none"
+        case .newAgentTask: "cmd+shift+n"
         case .toggleSidebar: "cmd+\\"
         // ⌘I, for the panel that the toolbar's (i) button opens. Neither
         // Macterm nor ghostty binds it by default (ghostty's own inspector

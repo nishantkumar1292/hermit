@@ -10,6 +10,14 @@ struct SurfaceScrollGeometryTests {
     private let cell: CGFloat = 20
 
     @Test
+    func workspaceDividerMovesTheViewportWithoutReflowingTheAgent() {
+        let narrow = CGRect(x: 150, y: 240, width: 400, height: 680)
+        let wide = CGRect(x: 0, y: 240, width: 900, height: 680)
+        #expect(SurfaceScrollView.preservedFrame(in: narrow, width: 720) == CGRect(x: 0, y: 240, width: 720, height: 680))
+        #expect(SurfaceScrollView.preservedFrame(in: wide, width: 720) == CGRect(x: 90, y: 240, width: 720, height: 680))
+    }
+
+    @Test
     func agent_grid_preserves_padding_and_scroll_position_on_a_retina_display() {
         // 209 columns at 19 pixels, with 48 pixels of padding and 9 left over.
         let viewport = CGRect(x: 0, y: 731, width: 2014, height: 870)

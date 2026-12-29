@@ -166,6 +166,15 @@ final class WindowState: Identifiable {
     /// The password editor sheet up in this window — the palette's Password
     /// Manager adding an entry.
     var passwordEditor: PasswordEditorRequest?
+    var showsAgentWorkspace = false
+    var agentSection = AgentSection.answer
+    var newAgentProject: Project?
+
+    func showAgentSection(_ section: AgentSection) {
+        agentSection = section
+        showsAgentWorkspace = true
+    }
+
     var agentHandoff: AgentHandoff?
     var showAgentTools = false
 

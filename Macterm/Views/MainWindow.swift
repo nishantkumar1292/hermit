@@ -158,22 +158,29 @@ struct MainWindow: View {
             // rows actually start at the window's top edge.
             .ignoresSafeArea(chromeHidden ? .container : [], edges: .top)
         } detail: {
-            ZStack {
-                // The window's NSWindow.backgroundColor (set by WindowAppearance)
-                // fills the detail column at the configured opacity. No need
-                // to paint another tinted layer here — doing so stacks two
-                // translucent fills and the detail reads as darker than the
-                // strip around the sidebar.
-                if let project = activeProjectWithWorkspace {
-                    if projectHasAnyTab(project) {
-                        WorkspaceView(project: project)
-                            .id(project.id)
+            HSplitView {
+                ZStack {
+                    // The window's NSWindow.backgroundColor (set by WindowAppearance)
+                    // fills the detail column at the configured opacity. No need
+                    // to paint another tinted layer here — doing so stacks two
+                    // translucent fills and the detail reads as darker than the
+                    // strip around the sidebar.
+                    if let project = activeProjectWithWorkspace {
+                        if projectHasAnyTab(project) {
+                            WorkspaceView(project: project)
+                                .id(project.id)
+                        } else {
+                            EmptyProjectView(project: project)
+                                .id(project.id)
+                        }
                     } else {
-                        EmptyProjectView(project: project)
-                            .id(project.id)
+                        WelcomeView()
                     }
-                } else {
-                    WelcomeView()
+                }
+                .frame(minWidth: 220, maxWidth: .infinity, maxHeight: .infinity)
+                if windowState.showsAgentWorkspace {
+                    AgentWorkspace(project: activeProject)
+                        .frame(minWidth: 350, idealWidth: 510, maxWidth: 900)
                 }
             }
             // Project memory: a floating glass panel over the terminal, on
@@ -203,6 +210,15 @@ struct MainWindow: View {
             .toolbar {
                 ToolbarItem(placement: .primaryAction) {
                     UpdateAvailableToolbarButton()
+                }
+                ToolbarItem(placement: .primaryAction) {
+                    Button(
+                        AppCommand.toggleAgentWorkspace.title,
+                        systemImage: "sidebar.right"
+                    ) {
+                        windowState.showsAgentWorkspace.toggle()
+                    }
+                    .help(AppCommand.toggleAgentWorkspace.title)
                 }
                 // Only while Project Insights is on (Settings → Intelligence)
                 // and the button is not hidden (Settings → Appearance → Toolbar).
@@ -318,6 +334,9 @@ struct MainWindow: View {
             onDismiss: { appState.restoreFocusToActivePane() },
             content: { AgentToolsSheet() }
         )
+        .sheet(item: $windowState.newAgentProject) { project in
+            NewAgentTaskSheet(project: project)
+        }
         .sheet(isPresented: $windowState.isNewRemoteProjectSheetPresented) {
             NewRemoteProjectSheet()
         }

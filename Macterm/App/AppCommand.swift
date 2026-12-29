@@ -70,6 +70,10 @@ enum AppCommand: String, CaseIterable, Identifiable {
     case collapseAllProjects
     // Window
     case toggleSidebar
+    case toggleAgentWorkspace
+    case agentHistory
+    case agentInbox
+    case newAgentTask
     case toggleProjectMemory
     case toggleToolbar
     case newWindow
@@ -162,6 +166,10 @@ enum AppCommand: String, CaseIterable, Identifiable {
         case .previousProject: "Previous Project"
         case .collapseAllProjects: "Collapse All Projects"
         case .toggleSidebar: "Toggle Sidebar"
+        case .toggleAgentWorkspace: "Toggle Agent Workspace"
+        case .agentHistory: "Search Agent History"
+        case .agentInbox: "Agent Inbox"
+        case .newAgentTask: "New Agent Task…"
         case .toggleProjectMemory: "Toggle Project Insights"
         case .toggleToolbar: "Toggle Toolbar"
         case .newWindow: "New Window"
@@ -234,6 +242,10 @@ enum AppCommand: String, CaseIterable, Identifiable {
              .previousProject,
              .collapseAllProjects: .projects
         case .toggleSidebar,
+             .toggleAgentWorkspace,
+             .agentHistory,
+             .agentInbox,
+             .newAgentTask,
              .toggleProjectMemory,
              .toggleToolbar,
              .newWindow,
@@ -291,6 +303,10 @@ enum AppCommand: String, CaseIterable, Identifiable {
         case .previousProject: .previousProject
         case .collapseAllProjects: .collapseAllProjects
         case .toggleSidebar: .toggleSidebar
+        case .toggleAgentWorkspace: .toggleAgentWorkspace
+        case .agentHistory: .agentHistory
+        case .agentInbox: .agentInbox
+        case .newAgentTask: .newAgentTask
         case .toggleProjectMemory: .toggleProjectMemory
         case .toggleToolbar: .toggleToolbar
         case .newWindow: .newWindow

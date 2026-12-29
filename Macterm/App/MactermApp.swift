@@ -135,6 +135,7 @@ struct MactermApp: App {
                     projectStore: projectStore,
                     titleOverride: "Copy Session ID"
                 )
+                AppCommandMenuItem(command: .newAgentTask, appState: appState, projectStore: projectStore)
                 AppCommandMenuItem(command: .continueWithAgent, appState: appState, projectStore: projectStore)
                 AppCommandMenuItem(command: .shareAgentTools, appState: appState, projectStore: projectStore)
                 AppCommandMenuItem(command: .capturePane, appState: appState, projectStore: projectStore, titleOverride: "Capture Pane")
@@ -145,6 +146,9 @@ struct MactermApp: App {
             }
             CommandGroup(replacing: .sidebar) {
                 AppCommandMenuItem(command: .toggleSidebar, appState: appState, projectStore: projectStore, titleOverride: "Toggle Sidebar")
+                AppCommandMenuItem(command: .toggleAgentWorkspace, appState: appState, projectStore: projectStore)
+                AppCommandMenuItem(command: .agentHistory, appState: appState, projectStore: projectStore)
+                AppCommandMenuItem(command: .agentInbox, appState: appState, projectStore: projectStore)
                 ProjectInsightsMenuItem(appState: appState, projectStore: projectStore)
                 AppCommandMenuItem(
                     command: .toggleCommandPalette,

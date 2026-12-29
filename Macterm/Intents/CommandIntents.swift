@@ -26,6 +26,10 @@ enum MactermKeybind: String, AppEnum {
     case splitDown = "split_down"
     case splitAuto = "split_auto"
     case toggleSidebar = "toggle_sidebar"
+    case toggleAgentWorkspace = "toggle_agent_workspace"
+    case agentHistory = "agent_history"
+    case agentInbox = "agent_inbox"
+    case newAgentTask = "new_agent_task"
     case toggleProjectMemory = "toggle_project_memory"
     case toggleToolbar = "toggle_toolbar"
     case recentTab = "recent_tab"
@@ -95,6 +99,10 @@ enum MactermKeybind: String, AppEnum {
         .splitDown: "Split Down",
         .splitAuto: "Split Automatically",
         .toggleSidebar: "Toggle Sidebar",
+        .toggleAgentWorkspace: "Toggle Agent Workspace",
+        .agentHistory: "Search Agent History",
+        .agentInbox: "Agent Inbox",
+        .newAgentTask: "New Agent Task…",
         .toggleProjectMemory: "Toggle Project Insights",
         .toggleToolbar: "Toggle Toolbar",
         .recentTab: "Recent Tab",

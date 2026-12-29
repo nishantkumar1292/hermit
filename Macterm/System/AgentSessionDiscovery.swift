@@ -1041,15 +1041,26 @@ enum AgentSessionDiscovery {
         candidateIDs: [String],
         fileManager: FileManager
     ) -> Set<String> {
+        func metadata(at path: String) -> [String: Any]? {
+            guard let file = AgentConversation.openHistoryFile(path) else { return nil }
+            defer { try? file.close() }
+            guard let bytes = try? file.read(upToCount: 1_048_576) else { return nil }
+            return parseJSONObject(bytes)
+        }
+
+        let root = URL(fileURLWithPath: brainRoot).resolvingSymlinksInPath().path
         var childIDs: Set<String> = []
         for entry in candidateIDs {
-            let brainDir = (brainRoot as NSString).appendingPathComponent(entry)
+            if Task.isCancelled { break }
+            let brainDir = (root as NSString).appendingPathComponent(entry)
             let subDir = (brainDir as NSString).appendingPathComponent(".system_generated/subagents")
-            if let subFiles = try? fileManager.contentsOfDirectory(atPath: subDir) {
+            if URL(fileURLWithPath: subDir).resolvingSymlinksInPath().path == subDir,
+               let subFiles = try? fileManager.contentsOfDirectory(atPath: subDir)
+            {
                 for file in subFiles where file.hasSuffix(".json") {
+                    if Task.isCancelled { break }
                     let path = (subDir as NSString).appendingPathComponent(file)
-                    if let data = try? Data(contentsOf: URL(fileURLWithPath: path)),
-                       let obj = parseJSONObject(data),
+                    if let obj = metadata(at: path),
                        let convID = obj["conversationId"] as? String,
                        convID != entry
                     {
@@ -1058,8 +1069,7 @@ enum AgentSessionDiscovery {
                 }
             }
             let membersPath = (brainDir as NSString).appendingPathComponent(".system_generated/swarm/members.json")
-            if let data = try? Data(contentsOf: URL(fileURLWithPath: membersPath)),
-               let obj = parseJSONObject(data),
+            if let obj = metadata(at: membersPath),
                let members = obj["members"] as? [String: Any]
             {
                 for (_, value) in members {

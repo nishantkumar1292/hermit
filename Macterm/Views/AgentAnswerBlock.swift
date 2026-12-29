@@ -1,0 +1,118 @@
+import Foundation
+
+/// Foundation supplies the block structure and inline styles. A table cell can
+/// span several style runs. Empty cells have no runs, so use the row and column
+/// numbers from the parser instead of counting the runs.
+enum AgentAnswerBlock: Equatable {
+    case heading(level: Int, text: AttributedString)
+    case paragraph(AttributedString, marker: String?, depth: Int, quote: Bool)
+    case code(language: String?, source: String)
+    case table(Table)
+    case rule
+    case plain(String)
+
+    struct Table: Equatable {
+        let id: Int
+        let columns: [PresentationIntent.TableColumn]
+        var rows: [[AttributedString]] = []
+
+        mutating func set(_ text: AttributedString, row: Int, column: Int) {
+            while rows.count <= row {
+                rows.append(Array(repeating: AttributedString(), count: columns.count))
+            }
+            rows[row][column] = text
+        }
+
+        /// Reserve a readable minimum for each column. Give long descriptions
+        /// more room than short labels, but limit the effect of a single URL.
+        func widths(available: CGFloat) -> [CGFloat] {
+            let minimum: CGFloat = 86
+            let extra = max(0, available - CGFloat(columns.count) * minimum)
+            let weights = columns.indices.map { column in
+                CGFloat(rows.reduce(6) { max($0, $1[column].characters.prefix(42).count) })
+            }
+            let sum = weights.reduce(0, +)
+            return weights.map { minimum + extra * $0 / sum }
+        }
+    }
+
+    static func parse(_ source: String) -> [Self] {
+        // Large logs stay selectable without a Markdown tree or one enormous text layout.
+        guard source.utf8.count <= 96 * 1024, var text = try? AttributedString(markdown: source),
+              !text.characters.isEmpty
+        else { return plainBlocks(source) }
+        text.imageURL = nil
+        for (link, range) in text.runs[\.link] {
+            guard let link else { continue }
+            guard let scheme = link.scheme?.lowercased(), scheme == "https" || scheme == "http",
+                  link.user == nil, link.password == nil,
+                  case .allow = UntrustedURL(link.absoluteString).decision
+            else {
+                text[range].link = nil
+                continue
+            }
+        }
+
+        var blocks: [Self] = []
+        var table: Table?
+        var listed = Set<Int>()
+        for (intent, range) in text.runs[\.presentationIntent] {
+            let components = intent?.components ?? []
+            let part = AttributedString(text[range])
+            if case let .tableCell(column) = components.first?.kind {
+                guard let container = components.dropFirst(2).first,
+                      case let .table(columns) = container.kind
+                else { return plainBlocks(source) }
+                let row = if case let .tableRow(index) = components.dropFirst().first?.kind { index } else { 0 }
+                guard columns.indices.contains(column), row >= 0, row < 2048 / columns.count else { return plainBlocks(source) }
+                if table?.id != container.identity {
+                    if let table { blocks.append(.table(table)) }
+                    table = Table(id: container.identity, columns: columns)
+                }
+                table?.set(part, row: row, column: column)
+                continue
+            }
+            if let current = table {
+                blocks.append(.table(current))
+                table = nil
+            }
+            switch components.first?.kind {
+            case let .header(level):
+                blocks.append(.heading(level: level, text: part))
+            case let .codeBlock(language):
+                // Do not copy the newline before the closing fence into a shell prompt.
+                let code = String(part.characters)
+                blocks.append(.code(language: language, source: code.hasSuffix("\n") ? String(code.dropLast()) : code))
+            case .thematicBreak:
+                blocks.append(.rule)
+            default:
+                var depth = 0
+                var marker: String?
+                for (index, component) in components.enumerated() {
+                    guard case let .listItem(ordinal) = component.kind else { continue }
+                    if depth == 0, listed.insert(component.identity).inserted {
+                        marker = components.dropFirst(index + 1).first?.kind == .orderedList ? "\(ordinal)." : "•"
+                    }
+                    depth += 1
+                }
+                blocks.append(.paragraph(part, marker: marker, depth: depth, quote: components.contains { $0.kind == .blockQuote }))
+            }
+        }
+        if let table { blocks.append(.table(table)) }
+        return blocks
+    }
+
+    private static func plainBlocks(_ source: String) -> [Self] {
+        var blocks: [Self] = []
+        var rest = source[...]
+        while !rest.isEmpty {
+            var part = rest.prefix(4096)
+            if part.endIndex != rest.endIndex, let newline = part.lastIndex(of: "\n") {
+                part = part[...newline]
+            }
+            blocks.append(.plain(String(part)))
+            rest = rest[part.endIndex...]
+        }
+        return blocks
+    }
+}

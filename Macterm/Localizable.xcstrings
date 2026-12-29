@@ -956,6 +956,22 @@
         }
       }
     },
+    "Add Earlier Context" : {
+      "localizations" : {
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "이전 컨텍스트 추가"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "添加之前的上下文"
+          }
+        }
+      }
+    },
     "Add Password" : {
       "localizations" : {
         "ko" : {
@@ -1132,6 +1148,70 @@
         }
       }
     },
+    "Add to Prompt" : {
+      "localizations" : {
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "프롬프트에 추가"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "添加到提示词"
+          }
+        }
+      }
+    },
+    "Agent" : {
+      "localizations" : {
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "에이전트"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "智能体"
+          }
+        }
+      }
+    },
+    "Agent Inbox" : {
+      "localizations" : {
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "에이전트 받은 요청"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "智能体收件箱"
+          }
+        }
+      }
+    },
+    "Agent Workspace" : {
+      "localizations" : {
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "에이전트 작업 공간"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "智能体工作区"
+          }
+        }
+      }
+    },
     "All" : {
       "comment" : "Settings → Extensions: the filter that shows every extension",
       "localizations" : {
@@ -1145,6 +1225,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "全部"
+          }
+        }
+      }
+    },
+    "All Agents" : {
+      "localizations" : {
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "모든 에이전트"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "所有智能体"
           }
         }
       }
@@ -1291,6 +1387,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "动画"
+          }
+        }
+      }
+    },
+    "Answer" : {
+      "localizations" : {
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "답변"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "回答"
           }
         }
       }
@@ -1882,6 +1994,22 @@
         }
       }
     },
+    "Cannot prepare the task folder at %@." : {
+      "localizations" : {
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@에 작업 폴더를 준비할 수 없습니다."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "无法在 %@ 准备任务文件夹。"
+          }
+        }
+      }
+    },
     "Cannot read %@" : {
       "localizations" : {
         "ko" : {
@@ -1894,6 +2022,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "无法读取 %@"
+          }
+        }
+      }
+    },
+    "Cannot read Git changes in this folder." : {
+      "localizations" : {
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "이 폴더에서 Git 변경 사항을 읽을 수 없습니다."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "无法读取此文件夹中的 Git 更改。"
           }
         }
       }
@@ -2006,6 +2150,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "无法存储截图"
+          }
+        }
+      }
+    },
+    "Cannot save the task instructions." : {
+      "localizations" : {
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "작업 지침을 저장할 수 없습니다."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "无法保存任务说明。"
           }
         }
       }
@@ -2183,6 +2343,38 @@
         }
       }
     },
+    "Changed File" : {
+      "localizations" : {
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "변경된 파일"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "已更改的文件"
+          }
+        }
+      }
+    },
+    "Changes" : {
+      "localizations" : {
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "변경 사항"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "更改"
+          }
+        }
+      }
+    },
     "Channel" : {
       "localizations" : {
         "ko" : {
@@ -2263,6 +2455,22 @@
         }
       }
     },
+    "Check the active agent before you insert feedback." : {
+      "localizations" : {
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "의견을 삽입하기 전에 활성 에이전트를 확인하십시오."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "插入反馈前，请检查当前智能体。"
+          }
+        }
+      }
+    },
     "Check the palette's file" : {
       "localizations" : {
         "ko" : {
@@ -2291,6 +2499,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "正在检查 %@…"
+          }
+        }
+      }
+    },
+    "Checkout Changes" : {
+      "localizations" : {
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "체크아웃 변경 사항"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "当前检出的更改"
           }
         }
       }
@@ -2536,6 +2760,22 @@
         }
       }
     },
+    "Code" : {
+      "localizations" : {
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "코드"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "代码"
+          }
+        }
+      }
+    },
     "Coding Agents" : {
       "localizations" : {
         "ko" : {
@@ -2648,6 +2888,22 @@
         }
       }
     },
+    "Comment on Line" : {
+      "localizations" : {
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "줄에 의견 추가"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "为此行添加评论"
+          }
+        }
+      }
+    },
     "Completed in %@" : {
       "localizations" : {
         "ko" : {
@@ -2692,6 +2948,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "已在三个智能体中配置"
+          }
+        }
+      }
+    },
+    "Conflict" : {
+      "localizations" : {
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "충돌"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "冲突"
           }
         }
       }
@@ -2777,6 +3049,22 @@
         }
       }
     },
+    "Contents" : {
+      "localizations" : {
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "목차"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "目录"
+          }
+        }
+      }
+    },
     "Continue Without Server" : {
       "comment" : "The button that closes the server install sheet with no install.",
       "localizations" : {
@@ -2810,6 +3098,22 @@
         }
       }
     },
+    "Continue from This Turn…" : {
+      "localizations" : {
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "이 대화부터 계속…"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "从此轮继续…"
+          }
+        }
+      }
+    },
     "Continue with" : {
       "localizations" : {
         "ko" : {
@@ -2839,6 +3143,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "拷贝"
+          }
+        }
+      }
+    },
+    "Copy Answer" : {
+      "localizations" : {
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "답변 복사"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "复制回答"
           }
         }
       }
@@ -2920,6 +3240,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "拷贝会话 ID"
+          }
+        }
+      }
+    },
+    "Create %@ at the latest commit. Uncommitted changes stay in the original folder." : {
+      "localizations" : {
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "최신 커밋에서 %@ 브랜치를 생성합니다. 커밋하지 않은 변경 사항은 원래 폴더에 남습니다."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "从最新提交创建 %@。未提交的更改保留在原文件夹中。"
           }
         }
       }
@@ -3234,6 +3570,22 @@
         }
       }
     },
+    "Earlier messages are outside the preview." : {
+      "localizations" : {
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "이전 메시지는 미리보기에 포함되지 않습니다."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "预览不含更早的消息。"
+          }
+        }
+      }
+    },
     "Edit Path" : {
       "localizations" : {
         "ko" : {
@@ -3246,6 +3598,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "编辑路径"
+          }
+        }
+      }
+    },
+    "Edit Targets" : {
+      "localizations" : {
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "편집 대상"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "编辑目标"
           }
         }
       }
@@ -3836,6 +4204,22 @@
         }
       }
     },
+    "Follow Latest" : {
+      "localizations" : {
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "최신 답변 따라가기"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "跟随最新回答"
+          }
+        }
+      }
+    },
     "Foreground Process" : {
       "localizations" : {
         "ko" : {
@@ -4225,6 +4609,22 @@
         }
       }
     },
+    "History" : {
+      "localizations" : {
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "기록"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "历史记录"
+          }
+        }
+      }
+    },
     "Host" : {
       "localizations" : {
         "ko" : {
@@ -4309,6 +4709,22 @@
         }
       }
     },
+    "Inbox" : {
+      "localizations" : {
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "받은 요청"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "收件箱"
+          }
+        }
+      }
+    },
     "Include Scrollback" : {
       "localizations" : {
         "ko" : {
@@ -4337,6 +4753,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "正在为 %@ 建立索引…"
+          }
+        }
+      }
+    },
+    "Insert in %@" : {
+      "localizations" : {
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@에 삽입"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "插入到 %@"
           }
         }
       }
@@ -4919,6 +5351,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "正在列出 %@…"
+          }
+        }
+      }
+    },
+    "Live Terminal" : {
+      "localizations" : {
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "실시간 터미널"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "实时终端"
           }
         }
       }
@@ -5683,6 +6131,38 @@
         }
       }
     },
+    "New Agent Task" : {
+      "localizations" : {
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "새 에이전트 작업"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "新建智能体任务"
+          }
+        }
+      }
+    },
+    "New Agent Task…" : {
+      "localizations" : {
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "새 에이전트 작업…"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "新建智能体任务…"
+          }
+        }
+      }
+    },
     "New Desktop Widget" : {
       "localizations" : {
         "ko" : {
@@ -5909,6 +6389,22 @@
         }
       }
     },
+    "Next File" : {
+      "localizations" : {
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "다음 파일"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "下一个文件"
+          }
+        }
+      }
+    },
     "Next Pane" : {
       "localizations" : {
         "ko" : {
@@ -5989,6 +6485,38 @@
         }
       }
     },
+    "Next Turn" : {
+      "localizations" : {
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "다음 대화"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "下一轮"
+          }
+        }
+      }
+    },
+    "No Pending Requests" : {
+      "localizations" : {
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "대기 중인 요청 없음"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "没有待处理的请求"
+          }
+        }
+      }
+    },
     "No User Tools Found" : {
       "localizations" : {
         "ko" : {
@@ -6033,6 +6561,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "还没有分支。"
+          }
+        }
+      }
+    },
+    "No changes in this checkout." : {
+      "localizations" : {
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "이 체크아웃에 변경 사항이 없습니다."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "当前检出没有更改。"
           }
         }
       }
@@ -6213,6 +6757,22 @@
         }
       }
     },
+    "No matching local conversation. Use the terminal or search saved messages." : {
+      "localizations" : {
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "일치하는 로컬 대화가 없습니다. 터미널을 사용하거나 저장된 메시지를 검색하십시오."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "没有匹配的本地对话。请使用终端或搜索已保存的消息。"
+          }
+        }
+      }
+    },
     "No node named %@" : {
       "localizations" : {
         "ko" : {
@@ -6325,6 +6885,22 @@
         }
       }
     },
+    "No reply saved for this turn." : {
+      "localizations" : {
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "이 대화에 저장된 답변이 없습니다."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "此轮没有已保存的回答。"
+          }
+        }
+      }
+    },
     "No saved passwords match “%@”." : {
       "localizations" : {
         "ko" : {
@@ -6369,6 +6945,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "没有可输入的终端窗格"
+          }
+        }
+      }
+    },
+    "No text preview is available for this file." : {
+      "localizations" : {
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "이 파일은 텍스트로 미리 볼 수 없습니다."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "无法预览此文件的文本。"
           }
         }
       }
@@ -6904,6 +7496,22 @@
         }
       }
     },
+    "Open a Local Checkout" : {
+      "localizations" : {
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "로컬 체크아웃 열기"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "打开本地检出"
+          }
+        }
+      }
+    },
     "Open a folder as a project" : {
       "localizations" : {
         "ko" : {
@@ -7108,6 +7716,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "打开此部分的文档"
+          }
+        }
+      }
+    },
+    "Open the request in the terminal" : {
+      "localizations" : {
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "터미널에서 요청 열기"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "在终端中打开请求"
           }
         }
       }
@@ -7470,6 +8094,22 @@
         }
       }
     },
+    "Permission" : {
+      "localizations" : {
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "권한"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "权限"
+          }
+        }
+      }
+    },
     "Pick a folder in %@ with the macOS dialog" : {
       "localizations" : {
         "ko" : {
@@ -7602,6 +8242,22 @@
         }
       }
     },
+    "Previous File" : {
+      "localizations" : {
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "이전 파일"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "上一个文件"
+          }
+        }
+      }
+    },
     "Previous Pane" : {
       "localizations" : {
         "ko" : {
@@ -7678,6 +8334,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "项目中的上一个标签页"
+          }
+        }
+      }
+    },
+    "Previous Turn" : {
+      "localizations" : {
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "이전 대화"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "上一轮"
           }
         }
       }
@@ -7889,6 +8561,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "紫色"
+          }
+        }
+      }
+    },
+    "Question" : {
+      "localizations" : {
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "질문"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "问题"
           }
         }
       }
@@ -8169,6 +8857,22 @@
         }
       }
     },
+    "Reference Files…" : {
+      "localizations" : {
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "참조 파일 선택…"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "引用文件…"
+          }
+        }
+      }
+    },
     "Refresh" : {
       "localizations" : {
         "ko" : {
@@ -8214,6 +8918,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "常规"
+          }
+        }
+      }
+    },
+    "Related Agents" : {
+      "localizations" : {
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "관련 에이전트"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "相关智能体"
           }
         }
       }
@@ -8778,6 +9498,22 @@
         }
       }
     },
+    "Results" : {
+      "localizations" : {
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "결과"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "结果"
+          }
+        }
+      }
+    },
     "Retry" : {
       "localizations" : {
         "ko" : {
@@ -8790,6 +9526,38 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "重试"
+          }
+        }
+      }
+    },
+    "Review comment" : {
+      "localizations" : {
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "검토 의견"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "审查评论"
+          }
+        }
+      }
+    },
+    "Review feedback" : {
+      "localizations" : {
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "검토 피드백"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "审查反馈"
           }
         }
       }
@@ -9169,6 +9937,22 @@
         }
       }
     },
+    "Search Agent History" : {
+      "localizations" : {
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "에이전트 기록 검색"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "搜索智能体历史记录"
+          }
+        }
+      }
+    },
     "Search by action or keybind" : {
       "localizations" : {
         "ko" : {
@@ -9281,6 +10065,22 @@
         }
       }
     },
+    "Search saved messages" : {
+      "localizations" : {
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "저장된 메시지 검색"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "搜索已保存的消息"
+          }
+        }
+      }
+    },
     "Search saved passwords" : {
       "localizations" : {
         "ko" : {
@@ -9293,6 +10093,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "搜索已存储的密码"
+          }
+        }
+      }
+    },
+    "Search the last 1 MB of each of your 100 most recent local conversations. Results stay on this Mac." : {
+      "localizations" : {
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "최근 로컬 대화 100개에서 각 대화의 마지막 1MB를 검색합니다. 결과는 이 Mac에만 남습니다."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "搜索最近 100 个本地对话中每个对话的最后 1 MB。结果仅保留在此 Mac 上。"
           }
         }
       }
@@ -9346,6 +10162,38 @@
         }
       }
     },
+    "Select a File" : {
+      "localizations" : {
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "파일 선택"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "选择文件"
+          }
+        }
+      }
+    },
+    "Select a Tab" : {
+      "localizations" : {
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "탭 선택"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "选择标签页"
+          }
+        }
+      }
+    },
     "Select a folder in Finder to make it a %@ project." : {
       "localizations" : {
         "ko" : {
@@ -9374,6 +10222,38 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "选择项目文件夹"
+          }
+        }
+      }
+    },
+    "Select a request to answer it in the terminal." : {
+      "localizations" : {
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "터미널에서 응답할 요청을 선택하십시오."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "选择请求后，在终端中回答。"
+          }
+        }
+      }
+    },
+    "Select files inside the project folder." : {
+      "localizations" : {
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "프로젝트 폴더 안의 파일을 선택하십시오."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "请选择项目文件夹中的文件。"
           }
         }
       }
@@ -10083,6 +10963,22 @@
         }
       }
     },
+    "Sign In" : {
+      "localizations" : {
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "로그인"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "登录"
+          }
+        }
+      }
+    },
     "Size" : {
       "localizations" : {
         "ko" : {
@@ -10357,6 +11253,38 @@
         }
       }
     },
+    "Staged" : {
+      "localizations" : {
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "스테이징됨"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "已暂存"
+          }
+        }
+      }
+    },
+    "Start with %@" : {
+      "localizations" : {
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@로 시작"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "使用 %@ 开始"
+          }
+        }
+      }
+    },
     "Submit" : {
       "localizations" : {
         "ko" : {
@@ -10614,6 +11542,22 @@
         }
       }
     },
+    "Table" : {
+      "localizations" : {
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "표"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "表格"
+          }
+        }
+      }
+    },
     "Tabs" : {
       "comment" : "Command category",
       "localizations" : {
@@ -10627,6 +11571,38 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "标签页"
+          }
+        }
+      }
+    },
+    "Task instructions" : {
+      "localizations" : {
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "작업 지침"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "任务说明"
+          }
+        }
+      }
+    },
+    "Task name (optional)" : {
+      "localizations" : {
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "작업 이름(선택 사항)"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "任务名称（可选）"
           }
         }
       }
@@ -10740,6 +11716,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "背景会匹配每个全屏程序的颜色。"
+          }
+        }
+      }
+    },
+    "The changes are too large to preview." : {
+      "localizations" : {
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "변경 사항이 너무 커서 미리 볼 수 없습니다."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "更改过大，无法预览。"
           }
         }
       }
@@ -11066,6 +12058,22 @@
         }
       }
     },
+    "The project changed. Check the task folder at %@." : {
+      "localizations" : {
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "프로젝트가 변경되었습니다. %@의 작업 폴더를 확인하십시오."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "项目已更改。请检查位于 %@ 的任务文件夹。"
+          }
+        }
+      }
+    },
     "The row has no directory" : {
       "localizations" : {
         "ko" : {
@@ -11274,6 +12282,22 @@
         }
       }
     },
+    "This file has no changes in this checkout." : {
+      "localizations" : {
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "이 체크아웃에서 이 파일은 변경되지 않았습니다."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "此文件在当前检出中没有更改。"
+          }
+        }
+      }
+    },
     "This file is not in your config files. Add it in Settings → General → Ghostty Config." : {
       "localizations" : {
         "ko" : {
@@ -11431,6 +12455,38 @@
         }
       }
     },
+    "This task shares the project folder with other agents." : {
+      "localizations" : {
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "이 작업은 다른 에이전트와 프로젝트 폴더를 공유합니다."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "此任务与其他智能体共用项目文件夹。"
+          }
+        }
+      }
+    },
+    "This turn is no longer available." : {
+      "localizations" : {
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "이 대화를 더 이상 사용할 수 없습니다."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "此轮对话已不可用。"
+          }
+        }
+      }
+    },
     "This version of Macterm cannot read it: %@" : {
       "localizations" : {
         "ko" : {
@@ -11492,6 +12548,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "标题"
+          }
+        }
+      }
+    },
+    "Toggle Agent Workspace" : {
+      "localizations" : {
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "에이전트 작업 공간 전환"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "切换智能体工作区"
           }
         }
       }
@@ -11576,6 +12648,22 @@
         }
       }
     },
+    "Tool calls (%lld)" : {
+      "localizations" : {
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "도구 호출(%lld)"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "工具调用（%lld）"
+          }
+        }
+      }
+    },
     "Toolbar" : {
       "localizations" : {
         "ko" : {
@@ -11605,6 +12693,28 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "顶部"
+          }
+        }
+      }
+    },
+    "Turn %lld of %lld" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Turn %1$lld of %2$lld"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "대화 %1$lld / %2$lld"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "第 %1$lld 轮，共 %2$lld 轮"
           }
         }
       }
@@ -11866,6 +12976,38 @@
         }
       }
     },
+    "Unstaged" : {
+      "localizations" : {
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "스테이징 안 됨"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "未暂存"
+          }
+        }
+      }
+    },
+    "Untracked" : {
+      "localizations" : {
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "추적 안 됨"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "未跟踪"
+          }
+        }
+      }
+    },
     "Update" : {
       "localizations" : {
         "ko" : {
@@ -12027,6 +13169,22 @@
         }
       }
     },
+    "Use a new Git worktree" : {
+      "localizations" : {
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "새 Git 작업 트리 사용"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "使用新的 Git 工作树"
+          }
+        }
+      }
+    },
     "Use settings from" : {
       "localizations" : {
         "ko" : {
@@ -12039,6 +13197,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "使用以下来源的设置"
+          }
+        }
+      }
+    },
+    "Use up to 128 characters." : {
+      "localizations" : {
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "128자 이내로 입력하십시오."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "请最多输入 128 个字符。"
           }
         }
       }

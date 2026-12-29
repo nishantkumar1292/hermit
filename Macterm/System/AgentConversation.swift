@@ -4,24 +4,43 @@ import Foundation
 /// match. A folder and a modification time cannot identify a conversation.
 enum AgentConversation {
     static func recentText(kind: ResumableAgentKind, foregroundPID: pid_t, directory: String) -> String? {
+        guard let path = livePath(kind: kind, foregroundPID: foregroundPID, directory: directory) else { return nil }
+        return readTranscript(path: path, kind: kind)
+    }
+
+    static func livePath(kind: ResumableAgentKind, foregroundPID: pid_t, directory: String, includeResume: Bool = false) -> String? {
         let pids = ProcessInspector.relatedPIDs(forForegroundPID: foregroundPID).filter { pid in
             AgentIcon.match(comm: ProcessInspector.comm(pid: pid)) { ProcessInspector.argv(pid: pid) } == kind.agentIcon
         }
         let home = ProjectPath.currentHome
         var files = pids.flatMap { ProcessInspector.openFilePaths(pid: $0) }
         if kind == .claude {
-            let project = AgentSessionDiscovery.encodeClaudeProjectPath(directory)
             for pid in pids {
-                let context = AgentSessionDiscovery.ProcessContext(kind: kind, pids: [pid], exactOnly: true)
+                var context = AgentSessionDiscovery.ProcessContext(kind: kind, pids: [pid], exactOnly: true)
+                if includeResume {
+                    context.argvByPID[pid] = ProcessInspector.argv(pid: pid)
+                }
                 if let match = AgentSessionDiscovery.discover(context: context) {
-                    files.append("\(home)/.claude/projects/\(project)/\(match.session.sessionID).jsonl")
+                    files += claudeFiles(home: home, directory: directory, id: match.session.sessionID)
                 }
             }
         }
-        return recentText(kind: kind, openFiles: files, home: home)
+        return transcriptPath(kind: kind, openFiles: files, home: home)
+    }
+
+    static func claudeFiles(home: String, directory: String, id: String) -> [String] {
+        let normalized = (directory as NSString).standardizingPath
+        let project = AgentSessionDiscovery.encodeClaudeProjectPath(normalized)
+        let keys = ProjectPath.physicalTemporaryPath(normalized) == normalized ? [project] : [project, "-private" + project]
+        return keys.map { "\(home)/.claude/projects/\($0)/\(id).jsonl" }.filter(FileManager.default.fileExists(atPath:))
     }
 
     static func recentText(kind: ResumableAgentKind, openFiles: [String], home: String) -> String? {
+        guard let path = transcriptPath(kind: kind, openFiles: openFiles, home: home) else { return nil }
+        return readTranscript(path: path, kind: kind)
+    }
+
+    private static func transcriptPath(kind: ResumableAgentKind, openFiles: [String], home: String) -> String? {
         let root = URL(fileURLWithPath: home).resolvingSymlinksInPath().path
         let paths = Set(openFiles.map { URL(fileURLWithPath: $0).resolvingSymlinksInPath().path })
         let candidates: Set<String>
@@ -52,7 +71,7 @@ enum AgentConversation {
               URL(fileURLWithPath: path).resolvingSymlinksInPath().path == path,
               (try? FileManager.default.attributesOfItem(atPath: path)[.type] as? FileAttributeType) == .typeRegular
         else { return nil }
-        return readTranscript(path: path, kind: kind)
+        return path
     }
 
     /// New Codex versions hold a writer lock between writes to the rollout.
@@ -97,6 +116,20 @@ enum AgentConversation {
         return (path, directory)
     }
 
+    /// A path can change between listing and opening. Do not follow a link or
+    /// wait for a writer if a file was replaced with a pipe.
+    static func openHistoryFile(_ path: String) -> FileHandle? {
+        let resolved = ProjectPath.physicalTemporaryPath(path)
+        let fd = open(resolved, O_RDONLY | O_CLOEXEC | O_NOFOLLOW_ANY | O_NONBLOCK)
+        guard fd >= 0 else { return nil }
+        var info = stat()
+        guard fstat(fd, &info) == 0, info.st_mode & S_IFMT == S_IFREG else {
+            close(fd)
+            return nil
+        }
+        return FileHandle(fileDescriptor: fd, closeOnDealloc: true)
+    }
+
     static func transcriptTail(path: String) -> (data: Data, partial: Bool)? {
         guard let handle = try? FileHandle(forReadingFrom: URL(fileURLWithPath: path)) else { return nil }
         defer { try? handle.close() }
@@ -116,8 +149,10 @@ enum AgentConversation {
         var omitted = partial
         for line in data.split(separator: 10).dropFirst(partial ? 1 : 0).reversed() {
             guard let record = (try? JSONSerialization.jsonObject(with: line)) as? [String: Any],
-                  let message = message(record, kind: kind)
+                  let (role, text) = message(record, kind: kind)
             else { continue }
+            let clipped = text.count > 12000 ? String(text.prefix(12000)) + "\n[Message truncated]" : text
+            let message = "\(role): \(clipped)"
             remaining -= message.count + 2
             if remaining < 0 {
                 omitted = true
@@ -154,7 +189,7 @@ enum AgentConversation {
         }
     }
 
-    private static func message(_ record: [String: Any], kind: ResumableAgentKind) -> String? {
+    static func message(_ record: [String: Any], kind: ResumableAgentKind) -> (role: String, text: String)? {
         let role: String
         var content: String?
         switch kind {
@@ -183,7 +218,6 @@ enum AgentConversation {
             content = message["content"] as? String ?? textBlocks(message["content"])
         }
         guard let text = content?.trimmingCharacters(in: .whitespacesAndNewlines), !text.isEmpty else { return nil }
-        let clipped = text.count > 12000 ? String(text.prefix(12000)) + "\n[Message truncated]" : text
-        return "\(role): \(clipped)"
+        return (role, text)
     }
 }
