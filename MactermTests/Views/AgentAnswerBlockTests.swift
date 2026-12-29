@@ -29,11 +29,22 @@ struct AgentAnswerBlockTests {
         ])
         #expect(table.rows[1][2].runs.contains { $0.inlinePresentationIntent == .code })
         for width in [CGFloat(300), 840] {
-            let widths = table.widths(available: width)
+            let widths = table.columnShares.map { AgentAnswerBlock.Table.width(available: width, count: 3, share: $0) }
             #expect(abs(widths.reduce(0, +) - width) < 0.01)
             #expect(widths[2] > widths[1])
         }
-        #expect(table.widths(available: 150).reduce(0, +) > 150)
+        #expect(AgentAnswerBlock.Table.width(available: 150, count: 3, share: 0.5) == 86)
+    }
+
+    @Test
+    func the_reply_limits_layout_work_across_tables_and_paragraphs_without_losing_text() {
+        let table = "| A | B | C | D |\n| --- | --- | --- | --- |\n| 1 | | | |\n\n"
+        for text in [String(repeating: "Line\n\n", count: 600), String(repeating: table, count: 65)] {
+            let chunks = AgentAnswerBlock.parse(text).compactMap { block -> String? in
+                if case let .plain(source) = block { source } else { nil }
+            }
+            #expect(chunks.joined() == text)
+        }
     }
 
     @Test
