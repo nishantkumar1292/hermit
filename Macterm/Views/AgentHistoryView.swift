@@ -5,7 +5,7 @@ struct AgentHistoryView: View {
     @State private var kind: ResumableAgentKind?
     @State private var matches: [AgentHistory.Match] = []
     @State private var selected: AgentHistory.Match?
-    @State private var saved: AgentHistory.Transcript?
+    @State private var saved: AgentHistory.Turn?
     @State private var loading = false
     @State private var failed = false
     @FocusState private var focused: Bool
@@ -26,7 +26,22 @@ struct AgentHistoryView: View {
                 .padding(14)
                 Divider()
                 if let saved {
-                    AgentTranscriptView(transcript: saved, start: selected.turnID) { EmptyView() }
+                    ScrollView {
+                        VStack(alignment: .leading, spacing: 12) {
+                            if !saved.prompt.isEmpty {
+                                Text(verbatim: saved.prompt).fontWeight(.medium)
+                                Divider()
+                            }
+                            if saved.answer.isEmpty {
+                                Text("No reply saved for this turn.").foregroundStyle(.secondary)
+                            } else {
+                                Text(verbatim: saved.answer)
+                            }
+                        }
+                        .font(.terminal(.body)).textSelection(.enabled)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .padding(14)
+                    }
                 } else if failed {
                     ContentUnavailableView("This turn is no longer available.", systemImage: "doc.questionmark")
                 } else {
@@ -128,10 +143,7 @@ struct AgentHistoryView: View {
         AgentHistory.search(query: query.text, kinds: query.kind.map { [$0] } ?? Set(ResumableAgentKind.allCases))
     }
 
-    nonisolated private static func open(_ match: AgentHistory.Match) async -> AgentHistory.Transcript? {
-        guard let transcript = AgentHistory.load(match.source),
-              transcript.turns.contains(where: { $0.id == match.turnID })
-        else { return nil }
-        return transcript
+    nonisolated private static func open(_ match: AgentHistory.Match) async -> AgentHistory.Turn? {
+        AgentHistory.load(match.source)?.turns.first { $0.id == match.turnID }
     }
 }

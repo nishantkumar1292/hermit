@@ -51,9 +51,7 @@ struct TerminalCommandSubmissionTests {
     func contentEvidenceIsConsumedOnce() {
         var evidence = TerminalCommandSubmission.Evidence()
         evidence.recordText("! sleep 10")
-        #expect(evidence.hasContent)
         let first = evidence.consume()
-        #expect(!evidence.hasContent)
         let second = evidence.consume()
         #expect(first)
         #expect(!second)

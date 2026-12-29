@@ -8,7 +8,7 @@ enum AgentConversation {
         return readTranscript(path: path, kind: kind)
     }
 
-    static func livePath(kind: ResumableAgentKind, foregroundPID: pid_t, directory: String, includeResume: Bool = false) -> String? {
+    private static func livePath(kind: ResumableAgentKind, foregroundPID: pid_t, directory: String) -> String? {
         let pids = ProcessInspector.relatedPIDs(forForegroundPID: foregroundPID).filter { pid in
             AgentIcon.match(comm: ProcessInspector.comm(pid: pid)) { ProcessInspector.argv(pid: pid) } == kind.agentIcon
         }
@@ -16,10 +16,7 @@ enum AgentConversation {
         var files = pids.flatMap { ProcessInspector.openFilePaths(pid: $0) }
         if kind == .claude {
             for pid in pids {
-                var context = AgentSessionDiscovery.ProcessContext(kind: kind, pids: [pid], exactOnly: true)
-                if includeResume {
-                    context.argvByPID[pid] = ProcessInspector.argv(pid: pid)
-                }
+                let context = AgentSessionDiscovery.ProcessContext(kind: kind, pids: [pid], exactOnly: true)
                 if let match = AgentSessionDiscovery.discover(context: context) {
                     files += claudeFiles(home: home, directory: directory, id: match.session.sessionID)
                 }
@@ -233,7 +230,7 @@ enum AgentConversation {
             || (record["promptSource"] as? String == "system" && content.hasPrefix("<task-notification>"))
     }
 
-    /// Only these fields belong in chat, search results and handoffs. Ignore the routing instructions.
+    /// Keep routing instructions out of search results and handoffs.
     private static func taskUpdate(_ envelope: String) -> String? {
         func field(_ name: String) -> String? {
             guard let start = envelope.range(of: "<\(name)>")?.upperBound,

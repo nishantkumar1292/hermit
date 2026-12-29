@@ -94,7 +94,6 @@ struct AgentWorkspace: View {
 private struct AgentTaskView: View {
     @Bindable var pane: Pane
     @Environment(AppState.self) private var app
-    @State private var showAnswer = false
     @State private var changed = false
 
     private var directory: String {
@@ -107,25 +106,25 @@ private struct AgentTaskView: View {
                 ContentUnavailableView("Open a Local Checkout", systemImage: "folder")
             } else {
                 let path = directory
-                if let reviewedTurn = pane.reviewTarget?.turn {
-                    DisclosureGroup(isExpanded: $showAnswer) {
+                if !pane.taskSteps.isEmpty {
+                    DisclosureGroup("Task instructions") {
                         ScrollView {
-                            AgentAnswerView(text: reviewedTurn.answer)
-                                .frame(maxWidth: .infinity, alignment: .leading)
+                            ForEach(pane.taskSteps) { step in
+                                Text(verbatim: step.title).font(.headline)
+                                Text(verbatim: step.text).textSelection(.enabled)
+                                    .frame(maxWidth: .infinity, alignment: .leading)
+                            }
                         }
                         .frame(maxHeight: 175)
-                    } label: {
-                        Text(verbatim: reviewedTurn.prompt.isEmpty ? String(localized: "Answer") : reviewedTurn.prompt)
-                            .font(.headline).lineLimit(1)
                     }
                     .padding(12)
                     Divider()
                 }
-                AgentChangesView(directory: path, initialFile: pane.reviewTarget?.file) { feedback in
+                AgentChangesView(directory: path) { feedback in
                     if pane.reviewDraft.isEmpty { pane.reviewPID = pane.liveForegroundPID }
                     pane.reviewDraft += (pane.reviewDraft.isEmpty ? "" : "\n") + feedback
                 }
-                .id([path, pane.reviewTarget?.file ?? ""])
+                .id(path)
             }
             if !pane.reviewDraft.isEmpty {
                 Divider()
@@ -155,9 +154,6 @@ private struct AgentTaskView: View {
                 .padding(12)
             }
         }
-        .onChange(of: pane.liveForegroundPID) {
-            pane.reviewTarget = nil
-        }
     }
 
     private func insert(_ agent: ResumableAgentKind) {
@@ -166,15 +162,9 @@ private struct AgentTaskView: View {
               app.focusedPane(for: pane.projectID) === pane,
               !pane.awaitingInput, !pane.isReadOnly, !pane.isMirror,
               let view = pane.nsView, view.window?.isKeyWindow == true,
-              !view.passwordInput, !view.detectedPasswordInput
+              !view.passwordInput, !view.detectedPasswordInput, !view.isHiddenOrHasHiddenAncestor,
+              view.sendText(AgentFeedback.singleLine(pane.reviewDraft))
         else {
-            changed = true
-            return
-        }
-        if view.isHiddenOrHasHiddenAncestor {
-            if !pane.chatDraft.isEmpty { pane.chatDraft += " " }
-            pane.chatDraft += AgentFeedback.singleLine(pane.reviewDraft)
-        } else if !view.sendText(AgentFeedback.singleLine(pane.reviewDraft)) {
             changed = true
             return
         }

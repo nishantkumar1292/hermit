@@ -26,12 +26,6 @@ struct AgentChangesTests {
         #expect(lines.map(\.text) == ["keep", "remove", "++new", "more", "tail", "--old", "new"])
         let file = AgentChanges.File(root: "/repo", path: "a file.swift", scope: .staged)
         #expect(lines[5].location(in: file) == #""a file.swift":71 (staged, removed)"#)
-        #expect(file.matches("a file.swift"))
-        #expect(file.matches("/repo/a file.swift"))
-        #expect(!file.matches("/elsewhere/a file.swift"))
-        let temp = AgentChanges.File(root: "/private/tmp/project", path: "Runner.swift", scope: .untracked)
-        #expect(temp.matches("/tmp/project/Runner.swift"))
-        #expect(!temp.matches("/tmp/other/Runner.swift"))
     }
 
     @Test

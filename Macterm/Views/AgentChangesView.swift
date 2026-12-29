@@ -2,7 +2,6 @@ import SwiftUI
 
 struct AgentChangesView: View {
     let directory: String
-    var initialFile: String?
     let onFeedback: (String) -> Void
 
     @State private var files: [AgentChanges.File] = []
@@ -82,8 +81,6 @@ struct AgentChangesView: View {
                 files = result
                 if let previous, result.contains(previous) {
                     selected = previous
-                } else if let initialFile {
-                    selected = result.first { $0.matches(initialFile) }
                 } else {
                     selected = result.first
                 }

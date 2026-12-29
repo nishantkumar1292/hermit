@@ -58,7 +58,7 @@ struct AgentHandoff: Identifiable {
     }
 
     @MainActor
-    init?(tab: TerminalTab, excerpt: String? = nil) {
+    init?(tab: TerminalTab) {
         guard Self.canStart(in: tab), let pane = tab.focusedPane,
               let kind = ResumableAgentKind(agentIcon: pane.agentIcon), let pid = pane.liveForegroundPID
         else { return nil }
@@ -70,7 +70,7 @@ struct AgentHandoff: Identifiable {
         steps = pane.taskSteps
         title = tab.customTitle ?? pane.sidebarSegmentTitle
         directory = ProcessInspector.workingDirectory(pid: pid) ?? pane.liveLocalWorkingDirectory() ?? pane.projectPath
-        selection = Self.excerpt(excerpt ?? pane.nsView?.selectedText())
+        selection = Self.excerpt(pane.nsView?.selectedText())
         viewport = Self.excerpt(pane.nsView?.readText(scrollback: false))
     }
 

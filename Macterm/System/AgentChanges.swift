@@ -13,12 +13,6 @@ enum AgentChanges {
         let root: String
         let path: String
         let scope: Scope
-
-        func matches(_ reference: String) -> Bool {
-            if reference == path { return true }
-            guard reference.hasPrefix("/") else { return false }
-            return ProjectPath.physicalTemporaryPath(reference) == ProjectPath.physicalTemporaryPath(root + "/" + path)
-        }
     }
 
     struct Line: Identifiable {
