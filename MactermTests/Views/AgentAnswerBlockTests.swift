@@ -5,6 +5,44 @@ import Testing
 @MainActor
 struct AgentAnswerBlockTests {
     @Test
+    func the_outline_uses_standalone_bold_titles_without_promoting_lists_or_quotes() {
+        let blocks = AgentAnswerBlock.parse("""
+        # Status
+
+        **Release steps**
+
+        - **Build**
+        - **Test** the app.
+
+        > **Quoted text**
+
+        **Note.** Check both builds.
+
+        **\(String(repeating: "Long text ", count: 12))**
+
+        ## Results
+        """)
+        let sections = AgentAnswerBlock.sections(in: blocks)
+        #expect(sections.map(\.title) == ["Status", "Release steps", "Results"])
+        #expect(sections.map(\.id) == [0, 1, 7])
+    }
+
+    @Test
+    func plain_text_wraps_without_changing_the_source_or_the_default_for_code() throws {
+        let draft = "  A long draft " + String(repeating: "with a link ", count: 30) + "\n    Second line."
+        for tag in ["", "text", "txt", "PlainText", "plain", "plain-text", "python", "sh", "swift"] {
+            let blocks = AgentAnswerBlock.parse("```\(tag)\n\(draft)\n```")
+            let first = try #require(blocks.first)
+            guard case let .code(language, source) = first else {
+                Issue.record("Expected a fenced block.")
+                return
+            }
+            #expect(source == draft)
+            #expect(AgentAnswerBlock.wrapsByDefault(language) == !["python", "sh", "swift"].contains(tag))
+        }
+    }
+
+    @Test
     func a_table_keeps_empty_cells_and_inline_styles_in_the_correct_columns() throws {
         let blocks = AgentAnswerBlock.parse("""
         | Runner | Time | Notes |

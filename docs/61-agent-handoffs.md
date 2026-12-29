@@ -68,10 +68,17 @@ The agent can ask for permission to read it. The **Task instructions** section s
 
 - Scroll through up to 16 recent turns. Long replies can reduce this number.
   Select the chat title to open the turn menu. Select an earlier reply.
-  **Contents** lists headings, tables and code blocks when there is more than one entry.
   Use **Follow Latest** to return to new replies.
+- Select **Text Size** to change the text size in the open chat.
+- Use **Contents** to go to a heading, table, or text or code block in the latest reply.
+  The list appears beside the reply if there is room. In a narrow pane, use the **Contents** menu.
+  The list appears only for two or more entries.
+- Plain text blocks and blocks without a language label wrap to fit the pane.
+  Select **Show Original** to see the original lines in a fixed-width font.
+  Select **Wrap Lines** to wrap long lines. **Copy** keeps the original line breaks.
 - Claude Code task updates show the event and its reply. The chat also shows completion times and recaps when available.
-- Select an activity row to see the tool names. **Copy Answer** copies the reply without the activity rows.
+- Select **Activity** to read earlier steps in a turn. Select a tool group to see the tool names.
+  **Copy Answer** copies the full reply, including earlier steps. It omits the tool names.
 - Select an edit target to see the answer and the current Git changes together.
   An agent can request an edit that never runs. The checkout can also contain edits from other sources.
 - In **Changes**, select a file and a line. Select **Comment on Line**, then **Add to Prompt**.

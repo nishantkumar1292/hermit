@@ -541,6 +541,22 @@
         }
       }
     },
+    "%lld pt" : {
+      "localizations" : {
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%lldpt"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%lld 磅"
+          }
+        }
+      }
+    },
     "%lldh %lldm" : {
       "comment" : "A duration in hours and minutes, as in 2h 5m",
       "localizations" : {
@@ -887,6 +903,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "操作"
+          }
+        }
+      }
+    },
+    "Activity" : {
+      "localizations" : {
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "활동"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "活动"
           }
         }
       }
@@ -8320,6 +8352,22 @@
         }
       }
     },
+    "Plain Text" : {
+      "localizations" : {
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "일반 텍스트"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "纯文本"
+          }
+        }
+      }
+    },
     "Position" : {
       "comment" : "Heading of the tab switcher position options in the toolbar menu",
       "localizations" : {
@@ -10819,6 +10867,22 @@
         }
       }
     },
+    "Show Original" : {
+      "localizations" : {
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "원본 보기"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "显示原文"
+          }
+        }
+      }
+    },
     "Show Project Insights button" : {
       "localizations" : {
         "ko" : {
@@ -11780,6 +11844,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "终端内容区域"
+          }
+        }
+      }
+    },
+    "Text Size" : {
+      "localizations" : {
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "텍스트 크기"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "文本大小"
           }
         }
       }
@@ -13705,6 +13785,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "工作树"
+          }
+        }
+      }
+    },
+    "Wrap Lines" : {
+      "localizations" : {
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "자동 줄 바꿈"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "自动换行"
           }
         }
       }

@@ -136,60 +136,109 @@ struct AgentTranscriptView<Controls: View>: View {
     }
 
     @State private var copied = false
+    @State private var textSize: CGFloat = 17
+    @State private var answer = AgentAnswer.empty
 
     var body: some View {
+        GeometryReader { bounds in
+            ScrollViewReader { proxy in
+                conversation(width: bounds.size.width, proxy: proxy)
+            }
+        }
+    }
+
+    @ViewBuilder
+    private func conversation(width: CGFloat, proxy: ScrollViewProxy) -> some View {
         let turns = transcript.turns
         let index = (selected ?? start).flatMap { id in turns.firstIndex { $0.id == id } } ?? (turns.count - 1)
         if turns.indices.contains(index) {
             let turn = turns[index]
             let following = start == nil && selected == nil
             let visible = following ? transcript.recentTurns : turns[index ... index]
+            let latest = turn.steps.last?.text ?? ""
+            let parsedAnswer = answer
+            let sections = latest.hasPrefix(parsedAnswer.source) ? parsedAnswer.sections : []
+            let margin = (width - AgentChat.columnWidth) / 2
+            let showOutline = margin >= 236 && sections.count > 1
             VStack(spacing: 0) {
-                toolbar(index, turn)
-                ScrollViewReader { proxy in
-                    GeometryReader { size in
-                        ScrollView {
-                            VStack(alignment: .leading, spacing: 22) {
-                                if transcript.partial, visible.startIndex == 0 {
-                                    Text("Earlier messages are outside the preview.").font(.callout).foregroundStyle(MactermTheme.fgMuted)
-                                }
-                                ForEach(visible.dropLast()) { item in
-                                    messages(item, scrollTo: nil)
-                                }
-                                messages(turn) { block in
-                                    proxy.scrollTo("block-\(block)", anchor: .top)
-                                }
-                                if let onFile, !turn.files.isEmpty {
-                                    Text("Edit Targets").font(.headline)
-                                    ForEach(turn.files, id: \.self) { file in
-                                        Button { onFile(file, turn) } label: {
-                                            Label {
-                                                Text(verbatim: file).lineLimit(1).truncationMode(.middle)
-                                            } icon: {
-                                                Image(systemName: "doc.text")
-                                            }
+                toolbar(index, turn, sections: showOutline ? [] : sections, proxy: proxy)
+                GeometryReader { size in
+                    ScrollView {
+                        VStack(alignment: .leading, spacing: 24) {
+                            ForEach(visible.dropLast()) { item in
+                                messages(item)
+                            }
+                            messages(turn, current: parsedAnswer)
+                            if let onFile, !turn.files.isEmpty {
+                                Text("Edit Targets").font(.headline)
+                                ForEach(turn.files, id: \.self) { file in
+                                    Button { onFile(file, turn) } label: {
+                                        Label {
+                                            Text(verbatim: file).lineLimit(1).truncationMode(.middle)
+                                        } icon: {
+                                            Image(systemName: "doc.text")
                                         }
-                                        .buttonStyle(.link).help(file)
                                     }
+                                    .buttonStyle(.link).help(file)
                                 }
                             }
-                            .frame(minWidth: 0, maxWidth: AgentChat.columnWidth, alignment: .leading)
-                            .padding(.horizontal, 20).padding(.vertical, 24)
-                            .frame(maxWidth: .infinity, minHeight: size.size.height, alignment: .top)
                         }
-                        .defaultScrollAnchor(following ? .bottom : .top)
-                        .frame(width: size.size.width, height: size.size.height)
+                        .frame(minWidth: 0, maxWidth: AgentChat.columnWidth, alignment: .leading)
+                        .padding(.horizontal, 20).padding(.vertical, 24)
+                        .frame(maxWidth: .infinity, minHeight: size.size.height, alignment: .top)
+                    }
+                    .defaultScrollAnchor(following ? .bottom : .top)
+                    .frame(width: size.size.width, height: size.size.height)
+                    .id("\(turn.id)-\(following)")
+                    if showOutline {
+                        ScrollView {
+                            VStack(alignment: .leading, spacing: 14) {
+                                Text("Contents").font(.headline).foregroundStyle(MactermTheme.fg)
+                                sectionLinks(sections, proxy: proxy)
+                            }
+                            .buttonStyle(.plain).font(.system(size: 13))
+                            .foregroundStyle(MactermTheme.fgMuted)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                            .padding(.leading, 16)
+                            .overlay(alignment: .leading) { MactermTheme.border.frame(width: 1) }
+                        }
+                        .scrollBounceBehavior(.basedOnSize)
+                        .frame(width: min(220, margin - 64))
+                        .padding(.top, 26)
+                        .offset(x: size.size.width - margin + 40)
                     }
                 }
-                .id("\(turn.id)-\(following)")
+            }
+            .task(id: latest) {
+                let parsed = await AgentAnswer.read(latest)
+                if !Task.isCancelled { answer = parsed }
             }
         }
     }
 
-    private func toolbar(_ index: Int, _ turn: AgentHistory.Turn) -> some View {
+    private func sectionLinks(_ sections: [AgentAnswerBlock.Section], proxy: ScrollViewProxy) -> some View {
+        ForEach(sections) { entry in
+            Button {
+                proxy.scrollTo("block-\(entry.id)", anchor: .top)
+            } label: {
+                HStack(alignment: .firstTextBaseline, spacing: 6) {
+                    if let symbol = entry.symbol { Image(systemName: symbol) }
+                    Text(verbatim: entry.title).multilineTextAlignment(.leading).lineLimit(2)
+                }
+            }
+            .help(entry.title)
+        }
+    }
+
+    private func toolbar(
+        _ index: Int,
+        _ turn: AgentHistory.Turn,
+        sections: [AgentAnswerBlock.Section],
+        proxy: ScrollViewProxy
+    ) -> some View {
         let agent = transcript.source.kind
         let turns = transcript.turns
-        return HStack(spacing: 18) {
+        return HStack(spacing: 16) {
             Menu {
                 Button("Previous Turn", systemImage: "chevron.left") { selected = turns[index - 1].id }
                     .disabled(index == 0)
@@ -205,6 +254,7 @@ struct AgentTranscriptView<Controls: View>: View {
                     }
                 }
                 Divider()
+                if transcript.partial { Text("Earlier messages are outside the preview.") }
                 ForEach(Array(turns.enumerated().reversed()), id: \.element.id) { offset, item in
                     Button {
                         selected = item.id
@@ -214,7 +264,7 @@ struct AgentTranscriptView<Controls: View>: View {
                 }
             } label: {
                 if let title, selected == nil {
-                    Text(verbatim: title).font(.system(size: 14, weight: .medium)).lineLimit(1)
+                    Text(verbatim: title).font(.system(size: 17, weight: .semibold)).lineLimit(1)
                 } else {
                     Text("Turn \(index + 1) of \(turns.count)").monospacedDigit()
                 }
@@ -229,6 +279,19 @@ struct AgentTranscriptView<Controls: View>: View {
                 Button("Follow Latest", systemImage: "arrow.down.circle") { selected = nil }
                     .labelStyle(.iconOnly).help("Follow Latest")
             }
+            if sections.count > 1 {
+                Menu("Contents", systemImage: "list.bullet") { sectionLinks(sections, proxy: proxy) }
+                    .labelStyle(.iconOnly).menuStyle(.borderlessButton).menuIndicator(.hidden).fixedSize().help("Contents")
+            }
+            Menu("Text Size", systemImage: "textformat.size") {
+                Picker("Text Size", selection: $textSize) {
+                    ForEach([15, 17, 19, 21], id: \.self) { size in
+                        Text("\(size) pt").tag(CGFloat(size))
+                    }
+                }
+                .pickerStyle(.inline)
+            }
+            .labelStyle(.iconOnly).menuStyle(.borderlessButton).menuIndicator(.hidden).fixedSize().help("Text Size")
             Button("Copy Answer", systemImage: copied ? "checkmark" : "doc.on.doc") {
                 NSPasteboard.general.clearContents()
                 copied = NSPasteboard.general.setString(turn.answer, forType: .string)
@@ -243,10 +306,14 @@ struct AgentTranscriptView<Controls: View>: View {
         }
         .buttonStyle(.plain)
         .foregroundStyle(MactermTheme.fg)
-        .padding(.horizontal, 18).padding(.vertical, 12)
+        .frame(minWidth: 0, maxWidth: AgentChat.columnWidth)
+        .padding(.vertical, 14)
+        .overlay(alignment: .bottom) { Divider() }
+        .padding(.horizontal, 20)
+        .frame(maxWidth: .infinity)
     }
 
-    private func messages(_ turn: AgentHistory.Turn, scrollTo: ((Int) -> Void)?) -> some View {
+    private func messages(_ turn: AgentHistory.Turn, current: AgentAnswer? = nil) -> some View {
         let steps = turn.displaySteps
         return VStack(alignment: .leading, spacing: turn.isTask ? 9 : 21) {
             if turn.isTask {
@@ -261,20 +328,23 @@ struct AgentTranscriptView<Controls: View>: View {
                 .foregroundStyle(MactermTheme.fgMuted)
             } else if !turn.prompt.isEmpty {
                 Text(verbatim: turn.prompt)
-                    .font(.system(size: 15)).lineSpacing(5).foregroundStyle(MactermTheme.fg)
+                    .font(.system(size: textSize - 1)).lineSpacing(5).foregroundStyle(MactermTheme.fg)
                     .textSelection(.enabled).fixedSize(horizontal: false, vertical: true)
                     .padding(.horizontal, 16).padding(.vertical, 11)
-                    .background(MactermTheme.hover, in: RoundedRectangle(cornerRadius: 21))
+                    .background(MactermTheme.surface, in: RoundedRectangle(cornerRadius: 18))
                     .frame(maxWidth: AgentChat.columnWidth * 0.7, alignment: .trailing)
-                    .frame(maxWidth: .infinity, alignment: .trailing).padding(.vertical, 10)
+                    .frame(maxWidth: .infinity, alignment: .trailing)
             }
-            ForEach(steps.indices, id: \.self) { index in
-                let step = steps[index]
-                if !step.text.isEmpty {
-                    AgentAnswerView(text: step.text, scrollTo: index == steps.indices.last ? scrollTo : nil)
+            if steps.count > 1 {
+                AgentProgress(steps: steps.dropLast(), size: textSize, expanded: start != nil)
+            }
+            if let latest = steps.last {
+                if !latest.text.isEmpty {
+                    AgentAnswerView(text: latest.text, size: textSize, current: current)
+                        .id(turn.steps.count)
                 }
-                if !step.tools.isEmpty {
-                    AgentActivity(tools: step.tools)
+                if !latest.tools.isEmpty {
+                    AgentActivity(tools: latest.tools)
                 }
             }
             if pane == nil, turn.answer.isEmpty {
@@ -287,6 +357,39 @@ struct AgentTranscriptView<Controls: View>: View {
                     Image(systemName: "text.alignleft").accessibilityLabel("Recap")
                 }
                 .foregroundStyle(MactermTheme.fgMuted).padding(.top, 6)
+            }
+        }
+    }
+}
+
+private struct AgentProgress: View {
+    let steps: ArraySlice<AgentHistory.Turn.Step>
+    let size: CGFloat
+    @State var expanded: Bool
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 14) {
+            Button { expanded.toggle() } label: {
+                HStack(spacing: 8) {
+                    Label("Activity", systemImage: "clock.arrow.circlepath")
+                    Image(systemName: expanded ? "chevron.down" : "chevron.right").font(.caption2)
+                }
+                .font(.system(size: 14))
+                .foregroundStyle(MactermTheme.fgMuted)
+            }
+            .buttonStyle(.plain)
+            if expanded {
+                VStack(alignment: .leading, spacing: 12) {
+                    ForEach(steps.indices, id: \.self) { index in
+                        let step = steps[index]
+                        if !step.text.isEmpty {
+                            AgentAnswerView(text: step.text, size: size - 1)
+                        }
+                        AgentActivity(tools: step.tools)
+                    }
+                }
+                .padding(.leading, 16)
+                .overlay(alignment: .leading) { MactermTheme.border.frame(width: 1) }
             }
         }
     }
