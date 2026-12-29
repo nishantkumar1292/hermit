@@ -11,6 +11,35 @@ enum AgentAnswerBlock: Equatable {
     case rule
     case plain(String)
 
+    static func wrapsByDefault(_ language: String?) -> Bool {
+        ["", "text", "txt", "plain", "plaintext", "plain-text"].contains(language?.lowercased() ?? "")
+    }
+
+    struct Section: Identifiable {
+        let id: Int
+        let title: String
+        let symbol: String?
+    }
+
+    static func sections(in blocks: [Self]) -> [Section] {
+        blocks.enumerated().compactMap { index, block in
+            switch block {
+            case let .heading(_, text):
+                return Section(id: index, title: String(text.characters.prefix(80)), symbol: nil)
+            case let .table(table):
+                let names = (table.rows.first ?? []).map { String($0.characters) }.joined(separator: " / ")
+                let title = names.isEmpty ? String(localized: "Table") : String(names.prefix(60))
+                return Section(id: index, title: title, symbol: "tablecells")
+            case let .code(language, _):
+                if wrapsByDefault(language) {
+                    return Section(id: index, title: String(localized: "Plain Text"), symbol: "doc.plaintext")
+                }
+                return Section(id: index, title: language ?? String(localized: "Code"), symbol: "chevron.left.forwardslash.chevron.right")
+            default: return nil
+            }
+        }
+    }
+
     struct Table: Equatable {
         let id: Int
         let columns: [PresentationIntent.TableColumn]
@@ -105,7 +134,15 @@ enum AgentAnswerBlock: Equatable {
                     }
                     depth += 1
                 }
-                blocks.append(.paragraph(part, marker: marker, depth: depth, quote: components.contains { $0.kind == .blockQuote }))
+                let quote = components.contains { $0.kind == .blockQuote }
+                // Agents also use a short line in bold to start a section.
+                if depth == 0, !quote, part.characters.count <= 96,
+                   part.runs.allSatisfy({ $0.inlinePresentationIntent?.contains(.stronglyEmphasized) == true })
+                {
+                    blocks.append(.heading(level: 3, text: part))
+                } else {
+                    blocks.append(.paragraph(part, marker: marker, depth: depth, quote: quote))
+                }
             }
         }
         if let table { blocks.append(.table(table)) }

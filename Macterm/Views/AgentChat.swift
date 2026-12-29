@@ -1,7 +1,7 @@
 import SwiftUI
 
 struct AgentChat: View {
-    static let columnWidth: CGFloat = 736
+    static let columnWidth: CGFloat = 704
 
     @Bindable var pane: Pane
     let tab: TerminalTab
@@ -69,16 +69,16 @@ struct AgentChat: View {
 
     private var controls: some View {
         HStack(spacing: 18) {
-            Button("Agent Terminal", systemImage: "text.alignleft") {
+            Button("Agent Terminal", systemImage: "terminal") {
                 onFocus()
                 pane.agentTerminalPID = pid
             }
             .help("Agent Terminal")
             Button(action: toggleShell) {
                 if shell != nil, tab.zoomedPaneID == nil {
-                    Label("Hide Shell", systemImage: "sidebar.right")
+                    Label("Hide Shell", systemImage: "rectangle.lefthalf.filled")
                 } else {
-                    Label("Open Shell", systemImage: "terminal")
+                    Label("Open Shell", systemImage: "rectangle.split.2x1")
                 }
             }
             .help("Toggle the shell beside the chat")
@@ -91,9 +91,9 @@ struct AgentChat: View {
                 Text("Check the prompt in Agent Terminal before you send this message.")
                     .foregroundStyle(MactermTheme.warning)
             }
-            VStack(spacing: 16) {
+            VStack(spacing: 14) {
                 TextField("Message \(agent.productName)", text: $pane.chatDraft, axis: .vertical)
-                    .textFieldStyle(.plain).font(.system(size: 15))
+                    .textFieldStyle(.plain).font(.system(size: 16))
                     .foregroundStyle(MactermTheme.fg)
                     .lineLimit(1 ... 6).focused($composing)
                     .onChange(of: pane.chatDraft) {
@@ -114,12 +114,12 @@ struct AgentChat: View {
                 }
                 .buttonStyle(.plain).labelStyle(.iconOnly).foregroundStyle(MactermTheme.fg)
             }
-            .padding(10)
+            .padding(12)
             .background {
-                RoundedRectangle(cornerRadius: 22).fill(MactermTheme.bg)
+                RoundedRectangle(cornerRadius: 20).fill(MactermTheme.hover)
                     .shadow(color: MactermTheme.fg.opacity(0.08), radius: 12, y: 3)
             }
-            .overlay(RoundedRectangle(cornerRadius: 22).strokeBorder(composing ? MactermTheme.fg.opacity(0.2) : MactermTheme.border))
+            .overlay(RoundedRectangle(cornerRadius: 20).strokeBorder(composing ? MactermTheme.fg.opacity(0.32) : MactermTheme.border))
         }
         .frame(maxWidth: AgentChat.columnWidth).padding(.horizontal, 20).padding(.vertical, 14)
     }
