@@ -1196,6 +1196,22 @@
         }
       }
     },
+    "Agent Terminal" : {
+      "localizations" : {
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "에이전트 터미널"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "智能体终端"
+          }
+        }
+      }
+    },
     "Agent Workspace" : {
       "localizations" : {
         "ko" : {
@@ -1693,6 +1709,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "可用"
+          }
+        }
+      }
+    },
+    "Back to Chat" : {
+      "localizations" : {
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "채팅으로 돌아가기"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "返回聊天"
           }
         }
       }
@@ -2483,6 +2515,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "请检查面板的文件"
+          }
+        }
+      }
+    },
+    "Check the prompt in Agent Terminal before you send this message." : {
+      "localizations" : {
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "메시지를 보내기 전에 에이전트 터미널에서 프롬프트를 확인하십시오."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "请先在智能体终端中检查提示符，再发送此消息。"
           }
         }
       }
@@ -4593,6 +4641,22 @@
         }
       }
     },
+    "Hide Shell" : {
+      "localizations" : {
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "셸 가리기"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "隐藏 Shell"
+          }
+        }
+      }
+    },
     "Hide Toolbar" : {
       "localizations" : {
         "ko" : {
@@ -5355,22 +5419,6 @@
         }
       }
     },
-    "Live Terminal" : {
-      "localizations" : {
-        "ko" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "실시간 터미널"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "实时终端"
-          }
-        }
-      }
-    },
     "Load Ghostty's default config files" : {
       "localizations" : {
         "ko" : {
@@ -5886,6 +5934,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "中"
+          }
+        }
+      }
+    },
+    "Message %@" : {
+      "localizations" : {
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@에 메시지 보내기"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "向%@发送消息"
           }
         }
       }
@@ -6757,22 +6821,6 @@
         }
       }
     },
-    "No matching local conversation. Use the terminal or search saved messages." : {
-      "localizations" : {
-        "ko" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "일치하는 로컬 대화가 없습니다. 터미널을 사용하거나 저장된 메시지를 검색하십시오."
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "没有匹配的本地对话。请使用终端或搜索已保存的消息。"
-          }
-        }
-      }
-    },
     "No node named %@" : {
       "localizations" : {
         "ko" : {
@@ -7476,6 +7524,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "打开项目…"
+          }
+        }
+      }
+    },
+    "Open Shell" : {
+      "localizations" : {
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "셸 열기"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "打开 Shell"
           }
         }
       }
@@ -10274,6 +10338,22 @@
         }
       }
     },
+    "Send" : {
+      "localizations" : {
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "보내기"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "发送"
+          }
+        }
+      }
+    },
     "Send ${key} to ${pane}" : {
       "localizations" : {
         "ko" : {
@@ -12648,6 +12728,22 @@
         }
       }
     },
+    "Toggle the shell beside the chat" : {
+      "localizations" : {
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "채팅 옆에 셸 표시 또는 가리기"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "显示或隐藏聊天旁的 Shell"
+          }
+        }
+      }
+    },
     "Tool calls (%lld)" : {
       "localizations" : {
         "ko" : {
@@ -13481,6 +13577,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "窗口"
+          }
+        }
+      }
+    },
+    "Working" : {
+      "localizations" : {
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "작업 중"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "处理中"
           }
         }
       }

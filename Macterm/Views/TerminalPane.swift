@@ -23,6 +23,12 @@ struct TerminalPane: View {
     }
 
     var body: some View {
+        AgentLiveAnswer(pane: pane, focused: focused, onFocus: onFocus) { obscured in
+            terminal(obscured: obscured)
+        }
+    }
+
+    private func terminal(obscured: Bool) -> some View {
         // The search bar sits above the terminal surface in a VStack, so showing
         // it pushes the terminal content down rather than overlaying it.
         VStack(spacing: 0) {
@@ -48,6 +54,7 @@ struct TerminalPane: View {
             TerminalSurface(
                 pane: pane,
                 codexThreadID: codexThreadID,
+                obscured: obscured,
                 limitWidth: Preferences.shared.limitAgentWidth && pane.displayAgentIcon != nil,
                 focused: focused,
                 isZoomed: isZoomed,
@@ -169,6 +176,7 @@ private struct TerminalSurface: NSViewRepresentable {
     @Environment(WindowState.self) private var window: WindowState?
     let pane: Pane
     let codexThreadID: String?
+    let obscured: Bool
     let limitWidth: Bool
     let focused: Bool
     let isZoomed: Bool
@@ -192,6 +200,12 @@ private struct TerminalSurface: NSViewRepresentable {
     /// Optional for the same reason; only a clicked file link reads it, for
     /// the project directory a split or tab starts in.
     @Environment(ProjectStore.self) private var projectStore: ProjectStore?
+
+    private var preserveWidth: Bool {
+        guard pane.displayAgentIcon != nil else { return false }
+        // Zoom clears isSplit before the animation brings the pane back to full width.
+        return window?.showsAgentWorkspace == true || ((isSplit || isZoomed) && pane.agentShellID != nil)
+    }
 
     final class Coordinator {
         var wasFocused = false
@@ -232,9 +246,10 @@ private struct TerminalSurface: NSViewRepresentable {
 
     func makeNSView(context: Context) -> SurfaceHost {
         let host = SurfaceHost()
+        host.isHidden = obscured
         let scroll = pane.ensureScrollView()
         scroll.limitAgentWidth = limitWidth
-        scroll.preserveAgentGrid(window?.showsAgentWorkspace == true && pane.displayAgentIcon != nil)
+        scroll.preserveAgentGrid(preserveWidth)
         attach(scroll, to: host)
         let view = scroll.surfaceView
         configure(view)
@@ -286,7 +301,7 @@ private struct TerminalSurface: NSViewRepresentable {
     func updateNSView(_ host: SurfaceHost, context: Context) {
         let scroll = pane.ensureScrollView()
         scroll.limitAgentWidth = limitWidth
-        scroll.preserveAgentGrid(window?.showsAgentWorkspace == true && pane.displayAgentIcon != nil)
+        scroll.preserveAgentGrid(preserveWidth)
         attach(scroll, to: host)
         let view = scroll.surfaceView
         configure(view)
@@ -297,11 +312,13 @@ private struct TerminalSurface: NSViewRepresentable {
             view.createSurface()
         }
 
+        let revealed = host.isHidden && !obscured
+        host.isHidden = obscured
         let wasFocused = context.coordinator.wasFocused
         context.coordinator.wasFocused = focused
         view.isFocused = focused
         view.rendersForeignGeometry = isNonLeaderMirror
-        if focused, !wasFocused {
+        if focused, !wasFocused || revealed {
             AdaptiveTerminalChrome.shared.focusDidChange(to: view)
             view.notifySurfaceFocused()
             // The user is looking at this pane now, so any banner still sitting

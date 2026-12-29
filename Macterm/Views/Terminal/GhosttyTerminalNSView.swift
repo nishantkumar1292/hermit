@@ -523,6 +523,7 @@ final class GhosttyTerminalNSView: NSView {
 
     private var lastScrollbarSnapshot: ScrollbarSnapshot?
     private var commandSubmissionEvidence = TerminalCommandSubmission.Evidence()
+    var hasPendingTerminalInput: Bool { commandSubmissionEvidence.hasContent }
     private var commandSubmissionEvidenceReset: DispatchWorkItem?
 
     /// The most recent `GHOSTTY_ACTION_SCROLLBAR` values (`total`/`offset`/`len`
@@ -1149,6 +1150,9 @@ final class GhosttyTerminalNSView: NSView {
     // MARK: - First responder
 
     override var acceptsFirstResponder: Bool { true }
+
+    /// When chat hides its terminal, AppKit must not move focus to another pane in the key loop.
+    override var canBecomeKeyView: Bool { isFocused && super.canBecomeKeyView }
 
     override func becomeFirstResponder() -> Bool {
         let result = super.becomeFirstResponder()

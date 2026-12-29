@@ -1,14 +1,12 @@
 import SwiftUI
 
 enum AgentSection: CaseIterable {
-    case answer
     case changes
     case history
     case inbox
 
     var title: String {
         switch self {
-        case .answer: String(localized: "Answer")
         case .changes: String(localized: "Changes")
         case .history: String(localized: "History")
         case .inbox: String(localized: "Inbox")
@@ -77,10 +75,9 @@ struct AgentWorkspace: View {
                 switch window.agentSection {
                 case .inbox: AgentInbox()
                 case .history: AgentHistoryView()
-                case .answer,
-                     .changes:
+                case .changes:
                     if let tab, let pane = tab.focusedPane {
-                        AgentTaskView(tab: tab, pane: pane, section: $window.agentSection)
+                        AgentTaskView(pane: pane)
                             .id(pane.id)
                     } else {
                         ContentUnavailableView("Select a Tab", systemImage: "rectangle.split.2x1")
@@ -95,14 +92,9 @@ struct AgentWorkspace: View {
 
 /// Scope a draft to its pane and foreground program. Never write a Return to a terminal.
 private struct AgentTaskView: View {
-    let tab: TerminalTab
     @Bindable var pane: Pane
-    @Binding var section: AgentSection
     @Environment(AppState.self) private var app
-    @State private var file: String?
-    @State private var reviewedTurn: AgentHistory.Turn?
     @State private var showAnswer = false
-    @Environment(WindowState.self) private var window
     @State private var changed = false
 
     private var directory: String {
@@ -111,56 +103,29 @@ private struct AgentTaskView: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            if section == .changes {
-                if pane.isRemote {
-                    ContentUnavailableView("Open a Local Checkout", systemImage: "folder")
-                } else {
-                    let path = directory
-                    if let reviewedTurn {
-                        DisclosureGroup(isExpanded: $showAnswer) {
-                            ScrollView {
-                                AgentAnswerView(text: reviewedTurn.answer)
-                                    .frame(maxWidth: .infinity, alignment: .leading)
-                            }
-                            .frame(maxHeight: 175)
-                        } label: {
-                            Text(verbatim: reviewedTurn.prompt.isEmpty ? AgentSection.answer.title : reviewedTurn.prompt)
-                                .font(.headline).lineLimit(1)
-                        }
-                        .padding(12)
-                        Divider()
-                    }
-                    AgentChangesView(directory: path, initialFile: file) { feedback in
-                        if pane.reviewDraft.isEmpty { pane.reviewPID = pane.liveForegroundPID }
-                        pane.reviewDraft += (pane.reviewDraft.isEmpty ? "" : "\n") + feedback
-                    }
-                    .id(path)
-                }
+            if pane.isRemote {
+                ContentUnavailableView("Open a Local Checkout", systemImage: "folder")
             } else {
-                if !pane.taskSteps.isEmpty {
-                    DisclosureGroup("Task instructions") {
+                let path = directory
+                if let reviewedTurn = pane.reviewTarget?.turn {
+                    DisclosureGroup(isExpanded: $showAnswer) {
                         ScrollView {
-                            VStack(alignment: .leading, spacing: 12) {
-                                ForEach(pane.taskSteps) { step in
-                                    Text(verbatim: step.title).font(.headline)
-                                    Text(verbatim: step.text).textSelection(.enabled)
-                                        .frame(maxWidth: .infinity, alignment: .leading)
-                                }
-                            }
+                            AgentAnswerView(text: reviewedTurn.answer)
+                                .frame(maxWidth: .infinity, alignment: .leading)
                         }
-                        .frame(maxHeight: 200)
+                        .frame(maxHeight: 175)
+                    } label: {
+                        Text(verbatim: reviewedTurn.prompt.isEmpty ? String(localized: "Answer") : reviewedTurn.prompt)
+                            .font(.headline).lineLimit(1)
                     }
                     .padding(12)
                     Divider()
                 }
-                AgentLiveAnswer(pane: pane, directory: directory, onContinue: { turn in
-                    window.agentHandoff = AgentHandoff(tab: tab, excerpt: turn)
-                }, onFile: { reference, turn in
-                    reviewedTurn = turn
-                    showAnswer = true
-                    file = reference
-                    section = .changes
-                })
+                AgentChangesView(directory: path, initialFile: pane.reviewTarget?.file) { feedback in
+                    if pane.reviewDraft.isEmpty { pane.reviewPID = pane.liveForegroundPID }
+                    pane.reviewDraft += (pane.reviewDraft.isEmpty ? "" : "\n") + feedback
+                }
+                .id([path, pane.reviewTarget?.file ?? ""])
             }
             if !pane.reviewDraft.isEmpty {
                 Divider()
@@ -191,8 +156,7 @@ private struct AgentTaskView: View {
             }
         }
         .onChange(of: pane.liveForegroundPID) {
-            reviewedTurn = nil
-            file = nil
+            pane.reviewTarget = nil
         }
     }
 
@@ -202,9 +166,15 @@ private struct AgentTaskView: View {
               app.focusedPane(for: pane.projectID) === pane,
               !pane.awaitingInput, !pane.isReadOnly, !pane.isMirror,
               let view = pane.nsView, view.window?.isKeyWindow == true,
-              !view.passwordInput, !view.detectedPasswordInput,
-              view.sendText(AgentFeedback.singleLine(pane.reviewDraft))
+              !view.passwordInput, !view.detectedPasswordInput
         else {
+            changed = true
+            return
+        }
+        if view.isHiddenOrHasHiddenAncestor {
+            if !pane.chatDraft.isEmpty { pane.chatDraft += " " }
+            pane.chatDraft += AgentFeedback.singleLine(pane.reviewDraft)
+        } else if !view.sendText(AgentFeedback.singleLine(pane.reviewDraft)) {
             changed = true
             return
         }

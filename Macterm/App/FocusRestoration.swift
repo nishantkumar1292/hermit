@@ -79,6 +79,10 @@ enum FocusRestoration {
             return
         }
         if let window, let pane = finder(), let view = pane.nsView, view.window === window {
+            if view.isHiddenOrHasHiddenAncestor, pane.chatSource != nil {
+                pane.chatFocusRequest &+= 1
+                return
+            }
             window.makeFirstResponder(view)
             view.notifySurfaceFocused()
             return
