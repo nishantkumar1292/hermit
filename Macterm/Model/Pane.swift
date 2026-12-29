@@ -208,11 +208,14 @@ final class Pane: Identifiable {
     var reviewTarget: (file: String, turn: AgentHistory.Turn)?
     var chatDraft = ""
     private(set) var chatSource: AgentHistory.Source?
+    /// Focusing the tab clears its badge. Keep the error in chat until the next run.
+    private(set) var chatRunFailed = false
     var chatFocusRequest = 0
 
     func bindChat(to source: AgentHistory.Source) {
         guard chatSource != source else { return }
         chatSource = source
+        chatRunFailed = false
         chatDraft = ""
         reviewTarget = nil
         readingPosition = nil
@@ -376,6 +379,7 @@ final class Pane: Identifiable {
             // the moment the pane leaves `.done` — acknowledged, or a new run
             // started — exactly when the green dot would.
             if oldValue == .done, completionFailed { completionFailed = false }
+            if executionState != .idle, chatSource != nil { chatRunFailed = completionFailed }
             // A new run means that Claude got its answer: Claude Code sends
             // OSC 9;4 progress again the moment the user answers. The one
             // place a run starts, so every path that starts one clears it.
@@ -553,6 +557,7 @@ final class Pane: Identifiable {
             // change re-matches — argv is only read when comm alone doesn't
             // identify an agent.
             if nameChanged || foregroundPID != agentIconPID {
+                if foregroundPID != agentIconPID { chatRunFailed = false }
                 agentIconPID = foregroundPID
                 let icon = foregroundPID == nil ? nil : AgentIcon.match(comm: name, argv: argv)
                 if icon != agentIcon { agentIcon = icon }

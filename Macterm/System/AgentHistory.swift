@@ -46,6 +46,8 @@ enum AgentHistory {
         var finishedAt: Date?
         var durationMS: Int?
         var recap: String?
+        /// Only a display label for the most recent request. Never include command lines or tool results.
+        var toolDetail: String?
         /// Paths that an edit tool named. A request can fail or need permission.
         var files: [String] = []
 
@@ -63,6 +65,7 @@ enum AgentHistory {
         }
 
         mutating func appendText(_ text: String) {
+            toolDetail = nil
             if steps.last?.tools.isEmpty == true {
                 steps[steps.count - 1].text += "\n\n" + text
             } else {
@@ -70,9 +73,10 @@ enum AgentHistory {
             }
         }
 
-        mutating func appendTool(_ name: String) {
+        mutating func appendTool(_ name: String, detail: String? = nil) {
             if steps.isEmpty { steps.append(Step()) }
             steps[steps.count - 1].tools.append(name)
+            toolDetail = detail
         }
     }
 
@@ -195,9 +199,31 @@ enum AgentHistory {
                     guard let name = call["name"] as? String else { continue }
                     let args = call["args"] as? Object
                     let path = ["edit_file", "write_file"].contains(name) ? args?["Path"] as? String : nil
-                    addTool(name, paths: path.map { [$0] } ?? [])
+                    addTool(name, paths: path.map { [$0] } ?? [], detail: Self.antigravityDetail(name, args: args))
                 }
             }
+        }
+
+        private static func antigravityDetail(_ name: String, args: Object?) -> String? {
+            let value: String?
+            switch name {
+            case "run_command":
+                value = args?["toolSummary"] as? String
+                if let command = args?["CommandLine"] as? String, !command.isEmpty, value?.contains(command) == true { return nil }
+            case "call_mcp_tool":
+                value = args?["ToolName"] as? String
+            case "read_file",
+                 "edit_file",
+                 "write_file",
+                 "view_file":
+                guard let path = args?["Path"] as? String, !path.contains("/HermitHandoffs/") else { return nil }
+                value = (path as NSString).lastPathComponent
+            default: return nil
+            }
+            guard let label = value?.trimmingCharacters(in: .whitespacesAndNewlines),
+                  !label.isEmpty, label.utf8.count <= 240, label.rangeOfCharacter(from: .controlCharacters) == nil
+            else { return nil }
+            return label
         }
 
         mutating func appendClaudeBlocks(_ blocks: [Object], offset: Int) {
@@ -225,10 +251,10 @@ enum AgentHistory {
             flushText()
         }
 
-        mutating func addTool(_ name: String, paths: [String] = []) {
+        mutating func addTool(_ name: String, paths: [String] = [], detail: String? = nil) {
             let index = turns.count - 1
             if !name.isEmpty, name.utf8.count <= 128, !name.contains(where: \.isWhitespace) {
-                turns[index].appendTool(name)
+                turns[index].appendTool(name, detail: detail)
             }
             for path in paths where !path.isEmpty && path.utf8.count < 4096 && !path.contains(where: \.isNewline) {
                 if editTargets.insert(path).inserted { turns[index].files.append(path) }

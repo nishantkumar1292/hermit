@@ -20,6 +20,24 @@ struct PaneTests {
     }
 
     @Test
+    func chatKeepsTheErrorAfterFocusClearsTheBadge() {
+        let pane = Pane(projectPath: "/", projectID: UUID())
+        let source = AgentHistory.Source(kind: .antigravity, path: "/a")
+        pane.bindChat(to: source)
+        pane.applyProgramStatus([.init(state: .working)])
+        pane.applyProgramStatus([.init(state: .error)])
+        #expect(pane.acknowledgeCommandCompletion())
+        #expect(!pane.completionFailed)
+        #expect(pane.chatRunFailed)
+        pane.applyProgramStatus([.init(state: .working)])
+        #expect(!pane.chatRunFailed)
+        pane.applyProgramStatus([.init(state: .error)])
+        pane.acknowledgeCommandCompletion()
+        pane.bindChat(to: .init(kind: .antigravity, path: "/b"))
+        #expect(!pane.chatRunFailed)
+    }
+
+    @Test
     func chatRefusesInputAfterAChangeOfProcessOrARequest() {
         let pane = Pane(projectPath: "/", projectID: UUID())
         let source = AgentHistory.Source(kind: .codex, path: "/a")

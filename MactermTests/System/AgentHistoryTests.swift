@@ -198,6 +198,36 @@ struct AgentHistoryTests {
     }
 
     @Test
+    func antigravityShowsTheLatestRequestBeforeTheFirstReply() throws {
+        defer { try? FileManager.default.removeItem(at: root) }
+        let path = ".gemini/antigravity-cli/brain/run/.system_generated/logs/transcript.jsonl"
+        var log = #"{"type":"USER_INPUT","source":"USER_EXPLICIT","content":"<USER_REQUEST>Compare builds</USER_REQUEST>"}"#
+        func request(_ tool: String, _ args: String) throws -> AgentHistory.Turn {
+            log += """
+
+            {"type":"PLANNER_RESPONSE","source":"MODEL","status":"DONE","thinking":"private","tool_calls":[{"name":"\(tool)","args":\(
+                args
+            )}]}
+            {"type":"GENERIC","source":"MODEL","content":"private output"}
+            """
+            let file = try write(path, log)
+            let source = AgentHistory.Source(kind: .antigravity, path: file.path)
+            return try #require(AgentHistory.load(source)?.turns.last)
+        }
+        let first = try request("read_file", #"{"Path":"/tmp/HermitHandoffs/brief.txt"}"#)
+        #expect(first.toolDetail == nil)
+        let next = try request("run_command", #"{"CommandLine":"private","toolSummary":"Comparing builds"}"#)
+        #expect(next.toolDetail == "Comparing builds")
+        #expect(next.steps.last?.tools == ["read_file", "run_command"])
+        #expect(next.answer.isEmpty)
+        #expect(try request("run_command", #"{"CommandLine":"private","toolSummary":"Run private"}"#).toolDetail == nil)
+        #expect(try request("run_command", #"{"CommandLine":"private","toolSummary":"one\ntwo"}"#).toolDetail == nil)
+        #expect(try request("call_mcp_tool", #"{"ToolName":"get_builds"}"#).toolDetail == "get_builds")
+        #expect(try request("read_file", #"{"Path":"/tmp/project/Build.md"}"#).toolDetail == "Build.md")
+        #expect(try request("unknown", "{}").toolDetail == nil)
+    }
+
+    @Test
     func searchSkipsChildrenPrivateFilesAndLinksButKeepsHealthyResults() throws {
         defer { try? FileManager.default.removeItem(at: root) }
         let agent = ".gemini/antigravity-cli/brain/"

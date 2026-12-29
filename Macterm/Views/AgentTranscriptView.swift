@@ -36,17 +36,28 @@ struct AgentLiveAnswer<Terminal: View>: View {
                 }
                 .buttonStyle(.borderless).padding(10)
             }
-            // The terminal can keep a wider grid than its split. Lay out chat in the pane's bounds.
-            GeometryReader { bounds in
+            // The terminal grid can exceed the pane. Size both views from the pane and keep live
+            // messages outside GeometryReader, which can defer an update until a resize.
+            Color.clear.overlay(alignment: .topLeading) {
                 terminal(chat)
                     .opacity(chat ? 0 : 1)
                     .allowsHitTesting(!chat)
                     .accessibilityHidden(chat)
+            }
+            .overlay {
                 if chat, let current, let transcript, let tab {
-                    AgentChat(pane: pane, tab: tab, pid: current.pid, transcript: transcript, focused: focused, onFocus: onFocus)
-                        .id(transcript.source)
-                        .frame(width: bounds.size.width, height: bounds.size.height)
-                        .clipped()
+                    AgentChat(
+                        pane: pane,
+                        tab: tab,
+                        pid: current.pid,
+                        transcript: transcript,
+                        focused: focused,
+                        onFocus: onFocus,
+                        lastUpdate: snapshot?.stamp.modified
+                    )
+                    .id(transcript.source)
+                    .frame(minWidth: 0, maxWidth: .infinity, minHeight: 0, maxHeight: .infinity)
+                    .clipped()
                 }
             }
         }
@@ -55,21 +66,26 @@ struct AgentLiveAnswer<Terminal: View>: View {
             pane.agentTerminalPID = nil
             pane.reviewTarget = nil
         }
-        .task(id: phase == .active ? current : nil) {
-            guard phase == .active, let current else { return }
-            while !Task.isCancelled {
+        .task(id: current.map { AgentWatch(target: $0, source: snapshot?.stamp.source, phase: phase) }) {
+            guard let current else { return }
+            let path = snapshot?.target == current ? snapshot?.stamp.source.path : nil
+            let interval: Duration? = phase == .background ? nil : .milliseconds(path == nil ? 1100 : 2800)
+            await AgentTranscriptUpdates.observe(path: path, poll: interval) {
                 let next = await AgentSnapshot.read(current, previous: snapshot)
                 guard !Task.isCancelled, current == target else { return }
                 if next?.stamp != snapshot?.stamp || next?.target != snapshot?.target {
                     if let source = next?.transcript?.source { pane.bindChat(to: source) }
                     snapshot = next
                 }
-                do {
-                    try await Task.sleep(for: .milliseconds(pane.executionState == .running ? 1100 : 2800))
-                } catch { return }
             }
         }
     }
+}
+
+private struct AgentWatch: Equatable {
+    let target: AgentTarget
+    let source: AgentHistory.Source?
+    let phase: ScenePhase
 }
 
 private struct AgentTarget: Equatable {
@@ -117,6 +133,8 @@ struct AgentTranscriptView<Controls: View>: View {
     var start: Int?
     var pane: Pane?
     var title: String?
+    var lastUpdate: Date?
+    var showTerminal: (() -> Void)?
     var onContinue: ((String) -> Void)?
     var onFile: ((String, AgentHistory.Turn) -> Void)?
     @ViewBuilder let controls: () -> Controls
@@ -135,15 +153,18 @@ struct AgentTranscriptView<Controls: View>: View {
         }
     }
 
+    private var handoffTitle: String? {
+        AgentRunFeedback.handoffTitle(for: transcript, step: pane?.taskSteps.last, path: pane?.env?["HERMIT_HANDOFF"])
+    }
+
     @State private var copied = false
     @State private var textSize: CGFloat = 17
     @State private var answer = AgentAnswer.empty
+    @State private var viewport = CGSize.zero
 
     var body: some View {
-        GeometryReader { bounds in
-            ScrollViewReader { proxy in
-                conversation(width: bounds.size.width, proxy: proxy)
-            }
+        ScrollViewReader { proxy in
+            conversation(width: viewport.width, proxy: proxy)
         }
     }
 
@@ -162,13 +183,16 @@ struct AgentTranscriptView<Controls: View>: View {
             let showOutline = margin >= 236 && sections.count > 1
             VStack(spacing: 0) {
                 toolbar(index, turn, sections: showOutline ? [] : sections, proxy: proxy)
-                GeometryReader { size in
+                if let pane, !pane.taskSteps.isEmpty {
+                    instructions(pane.taskSteps)
+                }
+                Color.clear.overlay(alignment: .topLeading) {
                     ScrollView {
                         VStack(alignment: .leading, spacing: 24) {
                             ForEach(visible.dropLast()) { item in
                                 messages(item)
                             }
-                            messages(turn, current: parsedAnswer)
+                            messages(turn, current: parsedAnswer, live: following)
                             if let onFile, !turn.files.isEmpty {
                                 Text("Edit Targets").font(.headline)
                                 ForEach(turn.files, id: \.self) { file in
@@ -185,10 +209,10 @@ struct AgentTranscriptView<Controls: View>: View {
                         }
                         .frame(minWidth: 0, maxWidth: AgentChat.columnWidth, alignment: .leading)
                         .padding(.horizontal, 20).padding(.vertical, 24)
-                        .frame(maxWidth: .infinity, minHeight: size.size.height, alignment: .top)
+                        .frame(maxWidth: .infinity, minHeight: viewport.height, alignment: .top)
                     }
                     .defaultScrollAnchor(following ? .bottom : .top)
-                    .frame(width: size.size.width, height: size.size.height)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
                     .id("\(turn.id)-\(following)")
                     if showOutline {
                         ScrollView {
@@ -205,15 +229,44 @@ struct AgentTranscriptView<Controls: View>: View {
                         .scrollBounceBehavior(.basedOnSize)
                         .frame(width: min(220, margin - 64))
                         .padding(.top, 26)
-                        .offset(x: size.size.width - margin + 40)
+                        .offset(x: width - margin + 40)
                     }
                 }
+                .onGeometryChange(for: CGSize.self) { $0.size } action: { viewport = $0 }
             }
             .task(id: latest) {
                 let parsed = await AgentAnswer.read(latest)
                 if !Task.isCancelled { answer = parsed }
             }
         }
+    }
+
+    private func instructions(_ steps: [AgentTaskStep]) -> some View {
+        DisclosureGroup {
+            ScrollView {
+                ForEach(steps) { step in
+                    Text(verbatim: step.title).font(.headline)
+                    Text(verbatim: step.text).textSelection(.enabled)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                }
+            }
+            .frame(maxHeight: 200)
+        } label: {
+            HStack {
+                if let handoffTitle {
+                    Text(verbatim: handoffTitle).font(.headline)
+                    Spacer()
+                }
+                Text("Task instructions").foregroundStyle(MactermTheme.fgMuted)
+            }
+        }
+        .frame(maxWidth: AgentChat.columnWidth)
+        .padding(.horizontal, 20).padding(.top, 14)
+    }
+
+    private func prompt(_ turn: AgentHistory.Turn) -> String {
+        if turn.id == transcript.turns.first?.id, let handoffTitle { return handoffTitle }
+        return turn.prompt
     }
 
     private func sectionLinks(_ sections: [AgentAnswerBlock.Section], proxy: ScrollViewProxy) -> some View {
@@ -259,7 +312,7 @@ struct AgentTranscriptView<Controls: View>: View {
                     Button {
                         selected = item.id
                     } label: {
-                        Text(verbatim: "\(offset + 1)   " + String((item.prompt.isEmpty ? item.answer : item.prompt).prefix(65)))
+                        Text(verbatim: "\(offset + 1)   " + String((item.prompt.isEmpty ? item.answer : prompt(item)).prefix(65)))
                     }
                 }
             } label: {
@@ -272,7 +325,7 @@ struct AgentTranscriptView<Controls: View>: View {
             .menuStyle(.borderlessButton).fixedSize(horizontal: false, vertical: true)
             .help("Turn \(index + 1) of \(turns.count)")
             Spacer(minLength: 0)
-            if pane?.executionState == .running, turns.last?.durationMS == nil {
+            if selected != nil, pane?.executionState == .running, turns.last?.durationMS == nil {
                 ProgressView().controlSize(.small).accessibilityLabel("Working").help("Working")
             }
             if start == nil, selected != nil {
@@ -313,8 +366,11 @@ struct AgentTranscriptView<Controls: View>: View {
         .frame(maxWidth: .infinity)
     }
 
-    private func messages(_ turn: AgentHistory.Turn, current: AgentAnswer? = nil) -> some View {
+    private func messages(_ turn: AgentHistory.Turn, current: AgentAnswer? = nil, live: Bool = false) -> some View {
         let steps = turn.displaySteps
+        let status = live ? pane.flatMap {
+            AgentRunFeedback.status(for: turn, execution: $0.executionState, failed: $0.completionFailed || $0.chatRunFailed)
+        } : nil
         return VStack(alignment: .leading, spacing: turn.isTask ? 9 : 21) {
             if turn.isTask {
                 HStack(alignment: .firstTextBaseline, spacing: 9) {
@@ -326,7 +382,7 @@ struct AgentTranscriptView<Controls: View>: View {
                     }
                 }
                 .foregroundStyle(MactermTheme.fgMuted)
-            } else if !turn.prompt.isEmpty {
+            } else if !turn.prompt.isEmpty, turn.id != transcript.turns.first?.id || handoffTitle == nil {
                 Text(verbatim: turn.prompt)
                     .font(.system(size: textSize - 1)).lineSpacing(5).foregroundStyle(MactermTheme.fg)
                     .textSelection(.enabled).fixedSize(horizontal: false, vertical: true)
@@ -343,9 +399,12 @@ struct AgentTranscriptView<Controls: View>: View {
                     AgentAnswerView(text: latest.text, size: textSize, current: current)
                         .id(turn.steps.count)
                 }
-                if !latest.tools.isEmpty {
+                if !latest.tools.isEmpty, status == nil {
                     AgentActivity(tools: latest.tools)
                 }
+            }
+            if let status, let showTerminal {
+                AgentRunRow(status: status, agent: transcript.source.kind, turn: turn, lastUpdate: lastUpdate, showTerminal: showTerminal)
             }
             if pane == nil, turn.answer.isEmpty {
                 Text("No reply saved for this turn.").foregroundStyle(MactermTheme.fgMuted)
@@ -358,6 +417,67 @@ struct AgentTranscriptView<Controls: View>: View {
                 }
                 .foregroundStyle(MactermTheme.fgMuted).padding(.top, 6)
             }
+        }
+    }
+}
+
+private struct AgentRunRow: View {
+    let status: AgentRunFeedback
+    let agent: ResumableAgentKind
+    let turn: AgentHistory.Turn
+    let lastUpdate: Date?
+    let showTerminal: () -> Void
+
+    var body: some View {
+        let tools = turn.steps.last?.tools ?? []
+        HStack(alignment: .top, spacing: 12) {
+            switch status {
+            case .working:
+                ProgressView().controlSize(.small).accessibilityHidden(true)
+            case .failed:
+                Image(systemName: "exclamationmark.circle").foregroundStyle(MactermTheme.failure)
+            case .noReply:
+                Image(systemName: "info.circle").foregroundStyle(MactermTheme.fgMuted)
+            }
+            VStack(alignment: .leading, spacing: 10) {
+                Group {
+                    switch status {
+                    case .working: Text("\(agent.productName) is working")
+                    case .failed: Text("\(agent.productName) reported an error")
+                    case .noReply: Text("No reply recorded yet")
+                    }
+                }
+                .font(.system(size: 16, weight: .medium))
+                if let tool = tools.last {
+                    detail(tool).font(.system(size: 15)).fixedSize(horizontal: false, vertical: true)
+                    AgentActivity(tools: tools)
+                } else if status == .working, turn.steps.isEmpty {
+                    Text("Waiting for the first update.").foregroundStyle(MactermTheme.fgMuted)
+                }
+                HStack(spacing: 12) {
+                    if let lastUpdate {
+                        Text("Last update \(lastUpdate, style: .relative) ago").foregroundStyle(MactermTheme.fgMuted)
+                    }
+                    Button("Agent Terminal", systemImage: "terminal", action: showTerminal)
+                        .buttonStyle(.plain).fixedSize()
+                }
+                .font(.system(size: 13))
+            }
+        }
+        .foregroundStyle(MactermTheme.fg)
+        .frame(maxWidth: .infinity, alignment: .leading)
+    }
+
+    private func detail(_ tool: String) -> Text {
+        if let label = turn.toolDetail { return Text(verbatim: label) }
+        switch tool {
+        case "read_file",
+             "view_file",
+             "Read": return Text("File read requested")
+        case "run_command",
+             "exec_command",
+             "Bash": return Text("Command requested")
+        default: return Text("Latest tool: \(tool)")
         }
     }
 }
@@ -402,7 +522,7 @@ private struct AgentActivity: View {
     @ViewBuilder private var summary: some View {
         if tools.allSatisfy({ ["Bash", "exec_command", "run_command"].contains($0) }) {
             Label("Commands (\(tools.count))", systemImage: "terminal")
-        } else if tools.allSatisfy({ ["Read", "view_file"].contains($0) }) {
+        } else if tools.allSatisfy({ ["Read", "view_file", "read_file"].contains($0) }) {
             Label("File reads (\(tools.count))", systemImage: "book")
         } else if tools.allSatisfy({ ["Edit", "MultiEdit", "Write", "apply_patch", "edit_file", "write_file"].contains($0) }) {
             Label("Edit requests (\(tools.count))", systemImage: "pencil")

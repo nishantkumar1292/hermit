@@ -38,6 +38,10 @@ Start Claude Code, Codex or Antigravity in a local tab.
 When Macterm can match the process to one conversation, the pane shows the chat.
 If the agent has not saved a message yet, use the terminal for the first prompt.
 
+After a handoff, expand **Task instructions** to check what you sent.
+While the agent works, the chat shows its latest tool request and the time since the last transcript update.
+The tool can still need permission to run. Select **Agent Terminal** to check the output or answer a prompt.
+
 - Enter a message and press Return or select **Send**. The message field puts pasted text on one line.
 - Select **+** to add file paths to your message. Check the paths before you send the message.
 - Select **Agent Terminal** to use the agent's own controls. Select **Back to Chat** to return.
