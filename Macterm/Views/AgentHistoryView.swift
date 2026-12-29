@@ -26,7 +26,7 @@ struct AgentHistoryView: View {
                 .padding(14)
                 Divider()
                 if let saved {
-                    AgentTranscriptView(transcript: saved, start: selected.turnID)
+                    AgentTranscriptView(transcript: saved, start: selected.turnID) { EmptyView() }
                 } else if failed {
                     ContentUnavailableView("This turn is no longer available.", systemImage: "doc.questionmark")
                 } else {

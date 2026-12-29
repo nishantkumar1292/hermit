@@ -1,6 +1,8 @@
 import SwiftUI
 
 struct AgentChat: View {
+    static let columnWidth: CGFloat = 736
+
     @Bindable var pane: Pane
     let tab: TerminalTab
     let pid: pid_t
@@ -18,21 +20,6 @@ struct AgentChat: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            HStack(spacing: 10) {
-                Image(agent.agentIcon.rawValue).resizable().scaledToFit()
-                    .foregroundStyle(agent.agentIcon.brandColor).frame(width: 18, height: 18)
-                Text(verbatim: agent.productName).font(.headline).lineLimit(1)
-                if pane.executionState == .running {
-                    ProgressView().controlSize(.small)
-                    Text("Working").foregroundStyle(.secondary)
-                }
-                Spacer()
-                ViewThatFits(in: .horizontal) {
-                    controls.labelStyle(.titleAndIcon).fixedSize()
-                    controls.labelStyle(.iconOnly)
-                }
-            }
-            .buttonStyle(.borderless).padding(.horizontal, 18).padding(.vertical, 12)
             if !pane.taskSteps.isEmpty {
                 DisclosureGroup("Task instructions") {
                     ScrollView {
@@ -46,13 +33,15 @@ struct AgentChat: View {
                 }
                 .padding(.horizontal, 18).padding(.bottom, 10)
             }
-            AgentTranscriptView(transcript: transcript, pane: pane, onContinue: { turn in
+            AgentTranscriptView(transcript: transcript, pane: pane, title: tab.customTitle ?? pane.displayTitle, onContinue: { turn in
                 onFocus()
                 window.agentHandoff = AgentHandoff(tab: tab, excerpt: turn)
             }, onFile: { file, turn in
                 onFocus()
                 pane.reviewTarget = (file, turn)
                 window.showAgentSection(.changes)
+            }, controls: {
+                controls.labelStyle(.iconOnly)
             })
             composer
         }
@@ -79,7 +68,7 @@ struct AgentChat: View {
     }
 
     private var controls: some View {
-        HStack(spacing: 14) {
+        HStack(spacing: 18) {
             Button("Agent Terminal", systemImage: "text.alignleft") {
                 onFocus()
                 pane.agentTerminalPID = pid
@@ -102,26 +91,52 @@ struct AgentChat: View {
                 Text("Check the prompt in Agent Terminal before you send this message.")
                     .foregroundStyle(MactermTheme.warning)
             }
-            HStack(alignment: .bottom, spacing: 12) {
+            VStack(spacing: 16) {
                 TextField("Message \(agent.productName)", text: $pane.chatDraft, axis: .vertical)
-                    .textFieldStyle(.plain).font(.system(size: 14))
+                    .textFieldStyle(.plain).font(.system(size: 15))
+                    .foregroundStyle(MactermTheme.fg)
                     .lineLimit(1 ... 6).focused($composing)
                     .onChange(of: pane.chatDraft) {
                         let line = AgentFeedback.singleLine(pane.chatDraft)
                         if line != pane.chatDraft { pane.chatDraft = line }
                     }
                     .onSubmit(send)
-                    .padding(.vertical, 6)
-                Button("Send", systemImage: "arrow.up.circle.fill", action: send)
-                    .labelStyle(.iconOnly).buttonStyle(.plain).font(.system(size: 26))
-                    .foregroundStyle(canSend ? MactermTheme.accent : MactermTheme.fgMuted)
-                    .disabled(!canSend).help("Send")
+                    .padding(.horizontal, 5).padding(.top, 5)
+                HStack(spacing: 10) {
+                    Button("Reference Files…", systemImage: "plus", action: addFiles)
+                        .font(.system(size: 16)).frame(width: 26, height: 26).help("Reference Files…")
+                    Spacer(minLength: 0)
+                    Image(agent.agentIcon.rawValue).resizable().scaledToFit().frame(width: 15, height: 15)
+                        .foregroundStyle(agent.agentIcon.brandColor).accessibilityHidden(true)
+                    Text(verbatim: agent.productName).lineLimit(1)
+                    Button("Send", systemImage: "arrow.up.circle.fill", action: send)
+                        .font(.system(size: 28)).disabled(!canSend).help("Send")
+                }
+                .buttonStyle(.plain).labelStyle(.iconOnly).foregroundStyle(MactermTheme.fg)
             }
-            .padding(12)
-            .background(MactermTheme.surface, in: RoundedRectangle(cornerRadius: 15))
-            .overlay(RoundedRectangle(cornerRadius: 15).strokeBorder(composing ? MactermTheme.accent : MactermTheme.border))
+            .padding(10)
+            .background {
+                RoundedRectangle(cornerRadius: 22).fill(MactermTheme.bg)
+                    .shadow(color: MactermTheme.fg.opacity(0.08), radius: 12, y: 3)
+            }
+            .overlay(RoundedRectangle(cornerRadius: 22).strokeBorder(composing ? MactermTheme.fg.opacity(0.2) : MactermTheme.border))
         }
-        .frame(maxWidth: 820).padding(18)
+        .frame(maxWidth: AgentChat.columnWidth).padding(.horizontal, 20).padding(.vertical, 14)
+    }
+
+    private func addFiles() {
+        guard let window = pane.nsView?.window else { return }
+        let panel = NSOpenPanel()
+        panel.directoryURL = URL(fileURLWithPath: pane.projectPath)
+        panel.allowsMultipleSelection = true
+        panel.beginSheetModal(for: window) { response in
+            guard response == .OK, pane.acceptsChatInput(from: transcript.source, pid: pid) else { return }
+            for url in panel.urls {
+                if !pane.chatDraft.isEmpty { pane.chatDraft += " " }
+                pane.chatDraft += AgentFeedback.singleLine(url.path.debugDescription)
+            }
+            composing = true
+        }
     }
 
     private var canSend: Bool {

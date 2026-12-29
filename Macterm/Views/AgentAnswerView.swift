@@ -25,7 +25,7 @@ struct AgentAnswerView: View {
                 }
                 ForEach(answer.blocks.indices, id: \.self) { index in
                     if scrollTo != nil {
-                        block(answer.blocks[index], first: index == 0).id(index)
+                        block(answer.blocks[index], first: index == 0).id("block-\(index)")
                     } else {
                         block(answer.blocks[index], first: index == 0)
                     }
@@ -34,7 +34,7 @@ struct AgentAnswerView: View {
                 ProgressView().controlSize(.small)
             }
         }
-        .font(.system(size: 14))
+        .font(.system(size: 15))
         .foregroundStyle(MactermTheme.fg)
         .tint(MactermTheme.accent)
         .textSelection(.enabled)
@@ -54,7 +54,7 @@ struct AgentAnswerView: View {
         switch block {
         case let .heading(level, text):
             inline(text)
-                .font(.system(size: level == 1 ? 21 : level == 2 ? 18 : 15, weight: .semibold))
+                .font(.system(size: level == 1 ? 22 : level == 2 ? 19 : 16, weight: .semibold))
                 .accessibilityAddTraits(.isHeader)
                 .padding(.top, first ? 0 : 16)
         case let .paragraph(text, marker, depth, quote):
@@ -70,7 +70,7 @@ struct AgentAnswerView: View {
             .overlay(alignment: .leading) {
                 if quote { Capsule().fill(MactermTheme.border).frame(width: 3) }
             }
-            .padding(.top, first ? 0 : depth > 0 ? 6 : 10)
+            .padding(.top, first ? 0 : depth > 0 ? 6 : 16)
         case let .code(language, source):
             AnswerCode(language: language, source: source)
                 .padding(.top, first ? 0 : 12)
@@ -81,7 +81,7 @@ struct AgentAnswerView: View {
             Divider().padding(.top, first ? 0 : 14)
         case let .plain(source):
             Text(verbatim: source)
-                .font(.terminal(size: 13))
+                .font(.terminal(size: 14))
                 .fixedSize(horizontal: false, vertical: true)
         }
     }
@@ -105,11 +105,11 @@ private extension AgentAnswerBlock {
 private func inline(_ text: AttributedString) -> some View {
     var result = text
     for (intent, range) in text.runs[\.inlinePresentationIntent] where intent?.contains(.code) == true {
-        result[range].font = .terminal(size: 13, weight: .medium)
+        result[range].font = .terminal(size: 14)
         result[range].backgroundColor = MactermTheme.surface
     }
     return Text(result)
-        .lineSpacing(3)
+        .lineSpacing(5)
         .fixedSize(horizontal: false, vertical: true)
 }
 
@@ -142,7 +142,7 @@ private struct AnswerCode: View {
             .foregroundStyle(MactermTheme.fgMuted)
             ScrollView(.horizontal) {
                 Text(verbatim: source)
-                    .font(.terminal(size: 13))
+                    .font(.terminal(size: 14))
                     .lineSpacing(2)
                     .fixedSize()
             }
@@ -173,7 +173,7 @@ private struct AnswerTable: View {
                         }
                     }
                     .padding(.vertical, 8)
-                    .font(.body.weight(row == 0 ? .semibold : .regular))
+                    .font(.system(size: 15, weight: row == 0 ? .semibold : .regular))
                     .monospacedDigit()
                     .background(MactermTheme.surface.opacity(row == 0 ? 1 : 0))
                     .accessibilityAddTraits(row == 0 ? .isHeader : [])

@@ -15,6 +15,103 @@ struct AgentHistoryTests {
     }
 
     @Test
+    func claudeTaskUpdatesKeepTheEventAndReplyWithoutRoutingText() throws {
+        defer { try? FileManager.default.removeItem(at: root) }
+        let notice = #"<task-notification>\n<task-id>abc</task-id>\n<summary>Monitor event: \"Build 42\"</summary>"#
+            + #"\n<event>Lint passed</event>\nInternalRule\n</task-notification>"#
+        let done = "<task-notification><summary>Build complete</summary><output-file>/tmp/task</output-file></task-notification>"
+        let file = try write(".claude/projects/demo/updates.jsonl", """
+        {"type":"user","message":{"role":"user","content":"Watch the build"}}
+        {"type":"assistant","message":{"role":"assistant","content":"Started"}}
+        {"type":"user","turnOrigin":"task_notification","promptSource":"system","message":{"role":"user","content":"\(notice)"}}
+        {"type":"assistant","message":{"role":"assistant","content":"Two tests remain."}}
+        {"type":"system","subtype":"turn_duration","durationMs":1423,"timestamp":"2026-12-29T12:22:03.182Z"}
+        {"type":"system","subtype":"away_summary","content":"Waiting for tests."}
+        {"type":"user","origin":{"kind":"task-notification"},"message":{"role":"user","content":"\(done)"}}
+        """)
+        let source = AgentHistory.Source(kind: .claude, path: file.path)
+        let transcript = try #require(AgentHistory.load(source))
+        #expect(transcript.turns.map(\.prompt) == ["Watch the build", "Lint passed · Build 42", "Build complete"])
+        #expect(transcript.turns.map(\.isTask) == [false, true, true])
+        let update = try #require(transcript.turns.first { $0.isTask })
+        #expect(update.answer == "Two tests remain.")
+        #expect(update.durationMS == 1423)
+        #expect(update.finishedAt != nil)
+        #expect(update.recap == "Waiting for tests.")
+        #expect(AgentHistory.search(query: "InternalRule", home: root.path).isEmpty)
+        let handoff = try #require(AgentConversation.readTranscript(path: file.path, kind: .claude))
+        #expect(handoff.contains("Task: Lint passed · Build 42"))
+        #expect(!handoff.contains("InternalRule") && !handoff.contains("<task-id>") && !handoff.contains("/tmp/task"))
+    }
+
+    @Test
+    func pastedMarkupRemainsUserTextAndBrokenNoticesDoNotHideTheNextUpdate() throws {
+        defer { try? FileManager.default.removeItem(at: root) }
+        let example = "<task-notification><summary>Example</summary></task-notification>"
+        let file = try write("example.jsonl", """
+        {"type":"user","turnOrigin":"human","promptSource":"typed","message":{"role":"user","content":"\(example)"}}
+        {"type":"user","turnOrigin":"task_notification","message":{"role":"user","content":"<task-notification><task-id>partial"}}
+        {"type":"user","promptSource":"system","message":{"role":"user","content":[{"type":"text","text":"\(example)"}]}}
+        {"type":"assistant","message":{"role":"assistant","content":"OK"}}
+        """)
+        let transcript = try #require(AgentHistory.load(.init(kind: .claude, path: file.path)))
+        #expect(transcript.turns.map(\.prompt) == [example, "Example"])
+        #expect(transcript.turns.map(\.isTask) == [false, true])
+        #expect(transcript.turns.last?.answer == "OK")
+    }
+
+    @Test
+    func shortUpdatesStayTogetherAndLargeRepliesRemainAvailableByTurn() {
+        var turns = (0 ..< 20).map { AgentHistory.Turn(id: $0, prompt: "Check", steps: [.init(text: "OK")]) }
+        func transcript() -> AgentHistory.Transcript {
+            .init(source: .init(kind: .claude, path: "/demo"), turns: turns, partial: false, project: "demo")
+        }
+        #expect(transcript().recentTurns.map(\.id) == Array(4 ..< 20))
+        turns[14].steps[0].text = String(repeating: "x", count: 20000)
+        #expect(transcript().recentTurns.map(\.id) == Array(15 ..< 20))
+        #expect(transcript().turns[14].answer.count == 20000)
+        turns[19].steps = turns[14].steps
+        #expect(transcript().recentTurns.map(\.id) == [19])
+    }
+
+    @Test
+    func liveUpdatesAddToTheCurrentTurnAndKeepToolsBetweenReplies() throws {
+        defer { try? FileManager.default.removeItem(at: root) }
+        let path = "live.jsonl"
+        let prompt = #"{"type":"user","message":{"role":"user","content":"Compare builds"}}"#
+        let file = try write(path, prompt)
+        let source = AgentHistory.Source(kind: .claude, path: file.path)
+        let before = try #require(AgentHistory.load(source)?.recentTurns.last)
+        let blocks = #"{"type":"text","text":"Reading"},{"type":"tool_use","name":"Read"},"#
+            + #"{"type":"text","text":"|A|B|"},{"type":"text","text":"|---|---|"},{"type":"text","text":"|1|2|"}"#
+        let reply = """
+        \(prompt)
+        {"type":"assistant","message":{"role":"assistant","content":[\(blocks)]}}
+        """
+        try write(path, reply)
+        let current = try #require(AgentHistory.load(source)?.recentTurns.last)
+        #expect(current.id == before.id)
+        #expect(current.displaySteps == [.init(text: "Reading", tools: ["Read"]), .init(text: "|A|B|\n|---|---|\n|1|2|")])
+        try write(path, reply + "\n" + prompt)
+        let next = try #require(AgentHistory.load(source)?.recentTurns.last)
+        #expect(next.id != current.id)
+        #expect(next.answer.isEmpty)
+    }
+
+    @Test
+    func longRunsKeepTheLatestActivityInOrderAndRetainAllText() {
+        var turn = AgentHistory.Turn(id: 0, prompt: "Build")
+        for index in 1 ... 24 {
+            turn.appendText("Step \(index)")
+            turn.appendTool("Bash")
+        }
+        #expect(turn.displaySteps.count == 16)
+        #expect(turn.displaySteps.last?.text == "Step 24")
+        #expect(turn.displaySteps.flatMap(\.tools).count == 24)
+        #expect(turn.displaySteps.map(\.text).joined(separator: "\n\n") == turn.answer)
+    }
+
+    @Test
     func claudeKeepsTheWholeAnswerAndOnlyExplicitEditTargets() throws {
         defer { try? FileManager.default.removeItem(at: root) }
         let text = String(repeating: "明", count: 12500)
@@ -32,9 +129,12 @@ struct AgentHistoryTests {
         """)
         let transcript = try #require(AgentHistory.load(.init(kind: .claude, path: file.path)))
         #expect(transcript.project == "app")
-        #expect(transcript.turns == [
-            .init(id: 0, prompt: "Compare builds", answer: "First\n\n" + text, tools: ["Edit", "Read"], files: ["a.swift"]),
-        ])
+        #expect(transcript.turns.count == 1)
+        let turn = try #require(transcript.turns.first)
+        #expect(turn.id == 0 && turn.prompt == "Compare builds")
+        #expect(turn.files == ["a.swift"])
+        #expect(turn.answer == "First\n\n" + text)
+        #expect(turn.displaySteps == [.init(text: "First", tools: ["Edit", "Read"]), .init(text: text)])
         let brief = try #require(AgentConversation.readTranscript(path: file.path, kind: .claude))
         #expect(brief.contains("[Message truncated]"))
         #expect(!brief.contains("private"))
