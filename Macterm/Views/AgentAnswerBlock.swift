@@ -25,14 +25,17 @@ enum AgentAnswerBlock: Equatable {
 
         /// Reserve a readable minimum for each column. Give long descriptions
         /// more room than short labels, but limit the effect of a single URL.
-        func widths(available: CGFloat) -> [CGFloat] {
-            let minimum: CGFloat = 86
-            let extra = max(0, available - CGFloat(columns.count) * minimum)
+        var columnShares: [CGFloat] {
             let weights = columns.indices.map { column in
                 CGFloat(rows.reduce(6) { max($0, $1[column].characters.prefix(42).count) })
             }
             let sum = weights.reduce(0, +)
-            return weights.map { minimum + extra * $0 / sum }
+            return weights.map { $0 / sum }
+        }
+
+        static func width(available: CGFloat, count: Int, share: CGFloat) -> CGFloat {
+            let minimum: CGFloat = 86
+            return minimum + max(0, available - CGFloat(count) * minimum) * share
         }
     }
 
@@ -54,6 +57,8 @@ enum AgentAnswerBlock: Equatable {
         }
 
         var blocks: [Self] = []
+        // Bound the number of selectable views across the entire reply, including empty cells.
+        var remaining = 512
         var table: Table?
         var listed = Set<Int>()
         for (intent, range) in text.runs[\.presentationIntent] {
@@ -64,14 +69,19 @@ enum AgentAnswerBlock: Equatable {
                       case let .table(columns) = container.kind
                 else { return plainBlocks(source) }
                 let row = if case let .tableRow(index) = components.dropFirst().first?.kind { index } else { 0 }
-                guard columns.indices.contains(column), row >= 0, row < 2048 / columns.count else { return plainBlocks(source) }
+                guard columns.indices.contains(column), row >= 0 else { return plainBlocks(source) }
                 if table?.id != container.identity {
                     if let table { blocks.append(.table(table)) }
                     table = Table(id: container.identity, columns: columns)
                 }
+                let newRows = max(0, row + 1 - (table?.rows.count ?? 0))
+                guard newRows <= remaining / columns.count else { return plainBlocks(source) }
+                remaining -= newRows * columns.count
                 table?.set(part, row: row, column: column)
                 continue
             }
+            guard remaining > 0 else { return plainBlocks(source) }
+            remaining -= 1
             if let current = table {
                 blocks.append(.table(current))
                 table = nil

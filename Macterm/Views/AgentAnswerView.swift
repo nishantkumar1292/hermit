@@ -8,7 +8,9 @@ struct AgentAnswerView: View {
     @State private var answer: (source: String, blocks: [AgentAnswerBlock])?
 
     var body: some View {
-        LazyVStack(alignment: .leading, spacing: 0) {
+        // The lazy stack can keep invalidating selectable text as it estimates row heights.
+        // The parser bounds this stack, so measure each block at its actual height.
+        VStack(alignment: .leading, spacing: 0) {
             if let answer, text.hasPrefix(answer.source) {
                 if let scrollTo {
                     let entries = answer.blocks.indices.filter { answer.blocks[$0].sectionTitle != nil }
@@ -148,10 +150,9 @@ private struct AnswerCode: View {
 
 private struct AnswerTable: View {
     let table: AgentAnswerBlock.Table
-    @State private var width: CGFloat = 0
 
     var body: some View {
-        let widths = table.widths(available: width)
+        let shares = table.columnShares
         ScrollView(.horizontal) {
             VStack(alignment: .leading, spacing: 0) {
                 ForEach(table.rows.indices, id: \.self) { row in
@@ -162,7 +163,9 @@ private struct AnswerTable: View {
                             inline(table.rows[row][column])
                                 .multilineTextAlignment(alignment.text)
                                 .padding(.horizontal, 9)
-                                .frame(width: widths[column], alignment: alignment.frame)
+                                .containerRelativeFrame(.horizontal, alignment: alignment.frame) { width, _ in
+                                    AgentAnswerBlock.Table.width(available: width, count: shares.count, share: shares[column])
+                                }
                         }
                     }
                     .padding(.vertical, 8)
@@ -173,7 +176,6 @@ private struct AnswerTable: View {
                 }
             }
         }
-        .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width = $0 }
         .clipShape(RoundedRectangle(cornerRadius: 8))
         .overlay(RoundedRectangle(cornerRadius: 8).strokeBorder(MactermTheme.border))
     }
