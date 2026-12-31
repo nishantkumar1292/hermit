@@ -9,6 +9,7 @@ This file loads when you work in `Macterm/System/`. The root `AGENTS.md` has the
   - `RemoteSpawn`, `RemoteReconnectPolicy`, `RemoteTerminfo`.
   - `SSHWrapper` (shared with the CLI target).
   - `ProcessLocale`, `FullDiskAccess`, `SecureInput`.
+  - `LauncherEnvironment`: removes the variables of a coding agent's shell at launch (`NO_COLOR`, `TERM=dumb`, `CODEX_*`), when an agent opened the app. `EnvironmentSetup` calls it before `ghostty_init`, which reads the environment one time. A `NO_COLOR` of the user stays.
   - `NativeDesktopWidgets`: the frames of the system desktop widgets, from the window list.
   - `PasswordAuthenticator`.
   - `OnDeviceModel`: Apple's on-device model (FoundationModels), for Explain Output.
