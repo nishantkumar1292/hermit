@@ -8,7 +8,7 @@ private let logger = Logger(subsystem: appBundleID, category: "AppState")
 /// installs observers on the main actor, while Swift deinitializers are
 /// nonisolated; keeping the non-Sendable tokens behind this lock lets teardown
 /// drain them without unsafe actor annotations on observable state.
-private final class ObserverTokenStore: @unchecked Sendable {
+final class ObserverTokenStore: @unchecked Sendable {
     private typealias Entry = (center: NotificationCenter, token: NSObjectProtocol)
 
     private let lock = NSLock()
@@ -1377,7 +1377,7 @@ final class AppState {
 
     /// Every block-based observer token paired with the center it was added to,
     /// so `deinit` can remove them from the correct center.
-    private let observerTokens = ObserverTokenStore()
+    let observerTokens = ObserverTokenStore()
 
     /// Injectable for tests (`PollCadence.Context` inputs). `NSApp` is nil
     /// while the SwiftUI `App` struct (and thus AppState) is constructed —
@@ -1849,7 +1849,11 @@ final class AppState {
         if let existing = pollTimer, existing.isValid, pollTimerDelay == delay { return }
         pollTimer?.invalidate()
         let timer = Timer(timeInterval: delay, repeats: false) { [weak self] _ in
-            MainActor.assumeIsolated { self?.pollNow() }
+            MainActor.assumeIsolated {
+                // The timer is still valid in its own callback.
+                self?.pollTimer = nil
+                self?.pollNow()
+            }
         }
         timer.tolerance = delay * 0.1
         RunLoop.main.add(timer, forMode: .common)
