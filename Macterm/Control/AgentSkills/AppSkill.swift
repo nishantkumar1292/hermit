@@ -104,7 +104,8 @@ extension AgentSkills {
 
         `pane focus` opens the thread also when it is in another project. `needs-you` means that the agent waits
         for an answer from the user. `paused` means that it resumes when the user opens its tab. A project that
-        was not opened since the start of the app has no rows.
+        was not opened since the start of the app has no rows, and its `tab` verbs fail. Run
+        `macterm project select api` first. It also shows that project to the user.
         `agent restart` waits for the end of the turn and keeps the conversation.
 
         \#(currencyNote(for: "macterm-app"))
