@@ -1,4 +1,7 @@
 import Foundation
+import os
+
+private let logger = Logger(subsystem: appBundleID, category: "EnvironmentSetup")
 
 /// Every mutation of this process's environment, in one place, run once from
 /// `MactermApp.init` — strictly BEFORE anything can touch `GhosttyApp.shared`.
@@ -30,6 +33,13 @@ enum EnvironmentSetup {
         // A launcher terminal's zmx session marker must not leak into our
         // panes (see ZmxEnvironment.scrubInheritedSession).
         ZmxEnvironment.scrubInheritedSession()
+
+        // Nor may the shell of a coding agent that opened the app: its
+        // NO_COLOR and TERM=dumb took the color from every pane.
+        let removed = LauncherEnvironment.scrub()
+        if !removed.isEmpty {
+            logger.info("removed the variables of an agent's shell: \(removed.joined(separator: " "), privacy: .public)")
+        }
 
         // Control socket for the bundled `macterm` CLI. The path is
         // deterministic (the server binds this same path later, in
