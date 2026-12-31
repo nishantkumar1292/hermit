@@ -36,6 +36,14 @@ struct PollCadenceTests {
     }
 
     @Test
+    func a_queued_restart_keeps_a_slow_poll_with_nothing_visible() {
+        var queued = hidden
+        queued.isRestartQueued = true
+        #expect(PollCadence().nextDelay(at: date(100), context: hidden) == nil)
+        #expect(PollCadence().nextDelay(at: date(100), context: queued) == PollCadence.backgroundInterval)
+    }
+
+    @Test
     func busy_pane_holds_fast_cadence_only_while_app_active() {
         let cadence = PollCadence()
         var busy = activeVisible

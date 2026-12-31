@@ -11,8 +11,8 @@ private let logger = Logger(subsystem: appBundleID, category: "ControlHandler")
 /// pattern used by `AppStateTests`.
 @MainActor
 final class ControlHandler {
-    private let appState: AppState
-    private let projectStore: ProjectStore
+    let appState: AppState
+    let projectStore: ProjectStore
     /// Follows `appState.zmx` so tests that stub the client (the established
     /// AppStateTests pattern) drive this handler too.
     private var zmx: ZmxClient { appState.zmx }
@@ -125,6 +125,18 @@ final class ControlHandler {
         case "widget.edit": return try widgetEdit(args)
         case "widget.done": return widgetDone()
         case "widget.remove": return try widgetRemove(args)
+        case "setting.list": return settingList()
+        case "setting.get": return try settingGet(args)
+        case "setting.set": return try settingSet(args)
+        case "setting.reset": return try settingReset(args)
+        case "command.list": return commandList()
+        case "command.run": return try commandRun(args)
+        case "config.show": return configShow()
+        case "config.reload": return configReload()
+        case "config.themes": return configThemes()
+        case "agent.list": return agentList()
+        case "agent.restart": return try agentRestart(args)
+        case "color.restore": return try colorRestore(args)
         default:
             throw ControlError(
                 code: .unknownCommand,
@@ -208,7 +220,9 @@ final class ControlHandler {
                 tabID: window.activeProjectID
                     .flatMap { appState.selectedTab(for: $0, in: window)?.id.uuidString },
                 mirrored: window.activeProjectID
-                    .flatMap { appState.viewTab(for: $0, in: window)?.isMirror }
+                    .flatMap { appState.viewTab(for: $0, in: window)?.isMirror },
+                sidebarVisible: window.sidebarVisible,
+                agentWorkspace: window.showsAgentWorkspace
             )
         }
         return ControlData(windows: infos)
@@ -1458,7 +1472,7 @@ final class ControlHandler {
     /// same way, answered `not_found` for as long as the user was looking at
     /// another project, which is exactly when a script or agent in a
     /// background pane is still working.
-    private func resolveWorkspace(_ args: ControlArgs) throws -> (Project, Workspace) {
+    func resolveWorkspace(_ args: ControlArgs) throws -> (Project, Workspace) {
         if args.project == nil, let session = args.session, !session.isEmpty {
             return try workspace(holding: session)
         }
@@ -1612,7 +1626,7 @@ final class ControlHandler {
     /// within the resolved tab), else the focused pane of the active tab.
     /// `session` and `pane` together conflict — an explicit error, never a
     /// silent winner.
-    private func resolvePane(_ args: ControlArgs, in workspace: Workspace) throws -> (tab: TerminalTab, pane: Pane) {
+    func resolvePane(_ args: ControlArgs, in workspace: Workspace) throws -> (tab: TerminalTab, pane: Pane) {
         if args.session != nil, args.pane != nil {
             throw ControlError(code: .badRequest, message: "pass either --session or --pane, not both")
         }
@@ -1732,7 +1746,7 @@ final class ControlHandler {
 
     /// Wire representation of `TerminalExecutionState` — a plain string keeps
     /// the protocol's JSON stable even if the enum's cases are renamed.
-    private func controlState(for state: TerminalExecutionState) -> String {
+    func controlState(for state: TerminalExecutionState) -> String {
         switch state {
         case .idle: "idle"
         case .running: "running"

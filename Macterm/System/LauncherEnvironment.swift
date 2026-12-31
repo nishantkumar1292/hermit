@@ -68,7 +68,9 @@ enum LauncherEnvironment {
     @discardableResult
     static func scrub() -> [String] {
         let names = inheritedNames(in: ProcessInfo.processInfo.environment)
-        for name in names { unsetenv(name) }
+        for name in names {
+            unsetenv(name)
+        }
         return names
     }
 }

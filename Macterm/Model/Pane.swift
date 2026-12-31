@@ -254,6 +254,24 @@ final class Pane: Identifiable {
         pendingResumeGraceUntil = nil
     }
 
+    /// The folder of the next surface, when it is not the pane's own: an agent
+    /// resumes only in the folder that it ran in.
+    @ObservationIgnored
+    private var restartDirectory: String?
+
+    /// The last key that the user typed in this pane.
+    @ObservationIgnored
+    var lastTypedAt: Date?
+
+    /// Make the next surface start a new session that resumes `session`. Call
+    /// it after `destroySurface`, when the old session is gone.
+    func prepareAgentRestart(_ session: ResumableAgentSession, directory: String?) {
+        guard _nsView == nil else { return }
+        hasBuiltSurface = false
+        restartDirectory = directory
+        restorePendingAgentResume(session)
+    }
+
     /// Restore a known resumable agent on a pane whose session kept running
     /// across an app quit, so another quit or restart still knows its ID.
     func restoreKnownResumableAgent(_ session: ResumableAgentSession) {
@@ -1054,7 +1072,7 @@ final class Pane: Identifiable {
         }
         let view = GhosttyTerminalNSView(
             paneID: id,
-            workingDirectory: projectPath,
+            workingDirectory: restartDirectory ?? projectPath,
             sessionName: sessionName,
             command: initialCommand,
             shell: shell,

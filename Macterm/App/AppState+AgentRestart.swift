@@ -1,0 +1,133 @@
+import AppKit
+import os
+
+private let logger = Logger(subsystem: appBundleID, category: "AgentRestart")
+
+/// Restarts of coding agents that wait for the end of a turn.
+///
+/// A process keeps the environment that it started with, so only a restart
+/// can give a running agent its color back. The agent often asks for its own
+/// restart (`macterm color restore`), and it is then in the middle of a turn.
+struct AgentRestartQueue {
+    struct Entry: Equatable {
+        let pid: pid_t
+        let agent: ResumableAgentSession
+        let requestedAt: Date
+        /// The last time that the agent worked or waited for an answer.
+        var lastBusyAt: Date
+    }
+
+    enum Step: Equatable {
+        case wait
+        case restart
+        case drop
+    }
+
+    /// Longer than one poll, so that a turn has time to print its last line.
+    static let quietInterval: TimeInterval = 3
+    /// A user who typed a moment ago is writing the next prompt.
+    static let typingInterval: TimeInterval = 20
+    static let expiry: TimeInterval = 3600
+
+    var entries: [UUID: Entry] = [:]
+    /// Panes whose session Macterm ends for a restart. Their exit must not
+    /// close them.
+    var restarting: Set<UUID> = []
+
+    /// What to do with `entry` now. Another pid means that the user stopped or
+    /// restarted the agent, so the request is void. Pure.
+    static func step(_ entry: Entry, pid: pid_t?, lastTypedAt: Date?, now: Date) -> Step {
+        guard pid == entry.pid, now.timeIntervalSince(entry.requestedAt) < expiry else { return .drop }
+        guard now.timeIntervalSince(entry.lastBusyAt) >= quietInterval else { return .wait }
+        if let lastTypedAt, lastTypedAt > entry.requestedAt, now.timeIntervalSince(lastTypedAt) < typingInterval {
+            return .wait
+        }
+        return .restart
+    }
+}
+
+extension AppState {
+    /// Why Macterm cannot restart the agent of `pane`, in English for the CLI,
+    /// or nil when it can.
+    func agentRestartProblem(_ pane: Pane) -> String? {
+        if pane.isRemote { return "the agent runs on another host" }
+        if isMirrored(pane) { return "a second pane shows the same session" }
+        guard pane.agentIcon != nil, pane.liveForegroundPID != nil else { return "no coding agent runs in the pane" }
+        guard pane.resumableAgent?.resumeCommand != nil else { return "Macterm does not know the conversation of the agent" }
+        return nil
+    }
+
+    /// Restart the agent of `pane` at the end of its turn, and resume the same
+    /// conversation. Check `agentRestartProblem` first.
+    func queueAgentRestart(_ pane: Pane, now: Date = Date()) {
+        guard agentRestartProblem(pane) == nil, let pid = pane.liveForegroundPID, let agent = pane.resumableAgent else { return }
+        agentRestarts.entries[pane.id] = .init(pid: pid, agent: agent, requestedAt: now, lastBusyAt: now)
+        // The poll is off while no window is visible. This starts it again.
+        NotificationCenter.default.post(name: .terminalPollEvent, object: nil)
+        logger.info("queued a restart of \(agent.kind.rawValue, privacy: .public) in \(pane.sessionName, privacy: .public)")
+    }
+
+    /// Poll hook: restart each queued agent whose turn ended.
+    func runQueuedAgentRestarts(now: Date = Date()) {
+        guard !agentRestarts.entries.isEmpty else { return }
+        for (paneID, entry) in agentRestarts.entries {
+            guard let (tab, pane) = agentRestartTarget(paneID) else {
+                agentRestarts.entries[paneID] = nil
+                continue
+            }
+            var entry = entry
+            if pane.executionState == .running || pane.awaitingInput { entry.lastBusyAt = now }
+            agentRestarts.entries[paneID] = entry
+            switch AgentRestartQueue.step(entry, pid: pane.liveForegroundPID, lastTypedAt: pane.lastTypedAt, now: now) {
+            case .wait: continue
+            case .drop:
+                agentRestarts.entries[paneID] = nil
+                logger.info("dropped the restart in \(pane.sessionName, privacy: .public): the agent ended, or the request is too old")
+            case .restart:
+                agentRestarts.entries[paneID] = nil
+                // `/clear` or `/resume` can change the conversation while the
+                // request waits, so the pane's own value is the newer one.
+                restartAgent(pane.resumableAgent ?? entry.agent, in: pane, of: tab)
+            }
+        }
+    }
+
+    private func agentRestartTarget(_ paneID: UUID) -> (TerminalTab, Pane)? {
+        for tab in workspaces.values.flatMap(\.tabs) {
+            if let pane = tab.splitRoot.findPane(id: paneID) { return (tab, pane) }
+        }
+        return nil
+    }
+
+    /// End the session of the pane and start it again under the same name.
+    /// The new shell gets the environment of the app, so the agent and the
+    /// commands after it have color.
+    private func restartAgent(_ agent: ResumableAgentSession, in pane: Pane, of tab: TerminalTab) {
+        let name = pane.sessionName
+        // `claude --resume` finds a conversation only in the folder that it
+        // started in, which `cd` can have moved away from the project.
+        let directory = pane.liveForegroundPID.flatMap { ProcessInspector.workingDirectory(pid: $0) } ?? pane.liveLocalWorkingDirectory()
+        logger.info("restarting \(agent.kind.rawValue, privacy: .public) in \(name, privacy: .public)")
+        agentRestarts.restarting.insert(pane.id)
+        Task { [weak self, weak pane, weak tab, zmx] in
+            await zmx.killSession(name)
+            // The server answers before the session is gone. A client that
+            // connects in between shows the old session, which then ends.
+            for _ in 0 ..< 50 {
+                guard let sessions = await zmx.listSessions(), sessions.contains(where: { $0.name == name }) else { break }
+                try? await Task.sleep(for: .milliseconds(100))
+            }
+            guard let self, let pane, let tab else { return }
+            agentRestarts.restarting.remove(pane.id)
+            guard agentRestartTarget(pane.id) != nil else { return }
+            pane.destroySurface()
+            pane.prepareAgentRestart(agent, directory: directory)
+            pane.requestSurfaceReattach()
+            warmIfUnrendered(pane, in: tab)
+            saveWorkspaces()
+            if tab.focusedPaneID == pane.id, activeProjectID == pane.projectID, NSApp.isActive {
+                DispatchQueue.main.async { self.restoreFocusToActivePane() }
+            }
+        }
+    }
+}

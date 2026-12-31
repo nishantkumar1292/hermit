@@ -178,6 +178,10 @@ struct ControlArgs: Codable, Equatable {
     /// What a remote pane's client reports (`remote.pane`): a
     /// `RemotePaneEvent` raw value.
     var event: String?
+    /// The new value of a setting (`setting.set`), as text.
+    var value: String?
+    /// Every agent, not one pane (`color.restore`).
+    var all: Bool?
 
     init(
         project: String? = nil,
@@ -334,6 +338,14 @@ struct ControlData: Codable {
     var hostServer: ControlHostServerState?
     /// What a remote pane's client does next (`remote.pane`).
     var remotePane: ControlRemotePane?
+    /// Settings of the app (`setting.*`).
+    var settings: [ControlSettingInfo]?
+    /// Commands of the app (`command.*`).
+    var commands: [ControlCommandInfo]?
+    /// The ghostty config (`config.*`).
+    var config: ControlConfigInfo?
+    /// The coding agents in panes (`agent.*`, `color.restore`).
+    var agents: [ControlAgentInfo]?
 
     init(
         status: ControlStatusInfo? = nil,
@@ -354,7 +366,11 @@ struct ControlData: Codable {
         askpass: ControlAskpassReply? = nil,
         host: ControlHostState? = nil,
         hostServer: ControlHostServerState? = nil,
-        remotePane: ControlRemotePane? = nil
+        remotePane: ControlRemotePane? = nil,
+        settings: [ControlSettingInfo]? = nil,
+        commands: [ControlCommandInfo]? = nil,
+        config: ControlConfigInfo? = nil,
+        agents: [ControlAgentInfo]? = nil
     ) {
         self.status = status
         self.projects = projects
@@ -375,6 +391,10 @@ struct ControlData: Codable {
         self.host = host
         self.hostServer = hostServer
         self.remotePane = remotePane
+        self.settings = settings
+        self.commands = commands
+        self.config = config
+        self.agents = agents
     }
 }
 
@@ -588,6 +608,67 @@ struct ControlWindowInfo: Codable, Equatable {
     /// Whether this window renders a mirror view of that tab because another
     /// window owns its panes (#345): the same sessions attached a second time.
     var mirrored: Bool?
+    var sidebarVisible: Bool?
+    /// Whether the window shows the agent workspace.
+    var agentWorkspace: Bool?
+}
+
+/// One setting (`setting.*`). Values are text, in the form that `setting.set`
+/// takes them.
+struct ControlSettingInfo: Codable, Equatable {
+    var name: String
+    var value: String
+    var defaultValue: String
+    var type: String
+    var choices: [String]?
+    var minimum: Double?
+    var maximum: Double?
+    var about: String
+}
+
+/// One command of the app (`command.*`).
+struct ControlCommandInfo: Codable, Equatable {
+    var id: String
+    var title: String
+    var category: String
+    /// `run`: `command.run` runs it. `verb`: `note` names the verb that does
+    /// it. `user`: only the user runs it, and `note` says why.
+    var access: String
+    var note: String?
+}
+
+/// The ghostty config (`config.*`).
+struct ControlConfigInfo: Codable, Equatable {
+    /// The files that Macterm loads, in order. The last value of a key wins.
+    var files: [String]
+    /// The file to change.
+    var edit: String?
+    /// What the reload found wrong (`config.reload`).
+    var problems: [String]?
+    /// The names that `theme = ` takes (`config.themes`).
+    var themes: [String]?
+}
+
+/// One coding agent in a pane.
+struct ControlAgentInfo: Codable, Equatable {
+    /// The command name of the agent, for example `claude`.
+    var agent: String
+    var title: String
+    var project: String?
+    var tabIndex: Int
+    var tabID: String
+    var session: String
+    /// The conversation that a restart resumes.
+    var conversation: String?
+    /// `idle`, `running`, `done`, `needs-you`, or `paused` (it resumes when
+    /// the user opens its tab).
+    var state: String
+    /// `on`, `off` or `unknown`.
+    var color: String
+    /// The agent restarts when its turn ends.
+    var restartQueued: Bool
+    /// Why Macterm cannot restart it.
+    var restartProblem: String?
 }
 
 /// One desktop widget: a terminal on the desktop.

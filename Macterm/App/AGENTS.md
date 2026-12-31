@@ -43,7 +43,7 @@ libghostty resolves a unicode binding such as `super+c` from the text before it 
 ## Tab naming and activity
 
 - The automatic title of a tab is the name of the foreground process (`ProcessInspector.runningProcessName`, the kernel `comm`). If there is none, it is the login shell (from `getpwuid`). `customTitle` overrides it. There is no switch for this (`macterm.tabs.autoName` is a retired key). The polling also serves busy-close and execution tracking.
-- `AppState` polls in an adaptive way (`PollCadence` and `refreshAllForegroundProcesses`). It polls every 250 ms in a burst after any `.terminalPollEvent`. It polls every 1 s when the app is active and idle. It polls every 2 s when the app is inactive. It stops when nothing is on the screen.
+- `AppState` polls in an adaptive way (`PollCadence` and `refreshAllForegroundProcesses`). It polls every 250 ms in a burst after any `.terminalPollEvent`. It polls every 1 s when the app is active and idle. It polls every 2 s when the app is inactive. It stops when nothing is on the screen. While an agent restart waits (`AgentRestartQueue`), it polls every 2 s with nothing visible too.
 - **Execution tracking runs whatever the "Show tab status indicator" setting is** (#705). `pane list` reports the state, and agents wait on it. The setting only chooses what the tab row draws (`TabStatusColumn`).
 - **The status of a tab is in a column at the trailing end of its row** (`TabStatusColumn`, `TabStatusAccessory`, `TabStatus`). The leading icon shows identity only (`TabGlyph`: the tab icon, or the agent logo). Status never changes it. The setting is on by default. `macterm.sidebar.showSpinnerOverAgentIcons` is a retired key: the spinner never covers the logo now.
   - The slot is on the axis of the hover "+" of a project header. While the setting is on, the trailing inset of the title is a constant (`projectActionRevealedInset`). A state change only changes opacities, so it never wraps a title again or moves a row. While the setting is off, the slot takes no width.
@@ -347,7 +347,7 @@ When you right-click the Dock tile, you see **New Window**, **New Tab**, **New P
 - `Macterm/App/`
   - `PaletteHotkeys`: the chords of extensions, by palette id under `macterm.hotkey.palette.<id>`. The `.passthrough` and `.global` flags are beside them. A Carbon id for each process starts at `carbonIDBase`. It gives one answer to `MainAppResponder`, `PaletteResponder` and `isAppShortcut`. A row under Extensions in Keymaps has the key `palette:<id>`.
   - `HotkeyBinding`: an action or a palette. `GlobalHotkeys` registers it, and `KeybindPassthrough` gates it. The chord of a palette therefore gets Global and Pass to TUI in the same way as the chord of an action.
-  - `AppState` (with `AppState+PinnedTabs`, `AppState+FirstRun`, `AppState+QuickTerminal`, `AppState+DesktopWidgets` and `AppState+AgentResume`).
+  - `AppState` (with `AppState+PinnedTabs`, `AppState+FirstRun`, `AppState+QuickTerminal`, `AppState+DesktopWidgets`, `AppState+AgentResume` and `AppState+AgentRestart`).
   - `WindowState`.
   - `Preferences`.
   - `Hotkeys`, `KeyRouter`, `Responders` and `KeybindPassthrough`.

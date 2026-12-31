@@ -26,8 +26,8 @@ struct AgentSkill: Equatable {
 
 /// The skills `macterm skills` prints, teaching coding agents to drive Macterm
 /// through the `macterm` CLI: running commands in panes, building a workspace
-/// that persists, running sub-agents in their own panes, and writing custom
-/// palette files.
+/// that persists, running sub-agents in their own panes, writing custom
+/// palette files, and managing the app itself.
 ///
 /// Compiled into BOTH the app and the `MactermCLI` tool target (the
 /// `ControlProtocol` / `SSHWrapper` pattern). The CLI prints the text offline,
@@ -44,7 +44,7 @@ struct AgentSkill: Equatable {
 /// Agents load one skill at a time, so every skill must stand alone: each
 /// embeds `groundRules`, the CLI rules every workflow depends on.
 enum AgentSkills {
-    static let all: [AgentSkill] = [panes, workspace, subagents, palettes]
+    static let all: [AgentSkill] = [panes, workspace, subagents, palettes, app]
 
     static func named(_ name: String) -> AgentSkill? {
         all.first { $0.name == name }
@@ -94,7 +94,8 @@ enum AgentSkills {
 
     - **Reaching the CLI.** Inside a Macterm pane, `macterm` is in `PATH`, and `$MACTERM_SESSION` names that
       pane. A pane command with no target acts on the pane that it runs in. In any other place, run
-      `/Applications/Macterm.app/Contents/Resources/bin/macterm`. Macterm must be running.
+      `/Applications/Macterm.app/Contents/Resources/bin/macterm`. In the Hermit build, the folder is
+      `/Applications/Hermit.app`. Macterm must be running.
     - **Targeting.** `--session <name>` is the stable address. Session names come from `macterm pane list`.
       They stay the same after the user quits and starts Macterm again. The CLI finds a session in the project
       that holds it. `--pane pane:2` is the second pane of the active tab (add `--tab` for another tab). It

@@ -1186,6 +1186,10 @@ final class AppState {
     @ObservationIgnored
     var agentResumeTracker = AgentResumeTracker()
 
+    /// Agents that restart when their turn ends (`runQueuedAgentRestarts`).
+    @ObservationIgnored
+    var agentRestarts = AgentRestartQueue()
+
     /// Injectable probe seam for zero-config coding-agent session discovery.
     /// Under the unit-test host (`ZmxBypass.unitTestHost`), returns nil so
     /// tests never read the developer's `~/.claude`, `~/.codex` or
@@ -1821,7 +1825,8 @@ final class AppState {
         let context = PollCadence.Context(
             isAppActive: isAppActive(),
             isAnyWindowVisible: isAnyWindowVisible(),
-            isAnyPaneBusy: lastPollSawBusyPane
+            isAnyPaneBusy: lastPollSawBusyPane,
+            isRestartQueued: !agentRestarts.entries.isEmpty
         )
         guard let delay = pollCadence.nextDelay(at: Date(), context: context) else {
             pollTimer?.invalidate()
@@ -1883,6 +1888,7 @@ final class AppState {
         // Keep local coding-agent panes bound to their resumable session IDs
         // so a Mac restart can resume them lazily without leaving empty shells.
         refreshResumableAgentSessions()
+        runQueuedAgentRestarts()
         reconcileProgramStatusWatchers()
     }
 
@@ -2210,7 +2216,7 @@ final class AppState {
     /// incubator's oversized grid. An ordered-out owner's SwiftUI tree still
     /// mounts new children (covered by the hidden-window E2E). Zoom is different:
     /// the recursive split view does not mount the hidden child at all.
-    private func warmIfUnrendered(_ pane: Pane, in tab: TerminalTab) {
+    func warmIfUnrendered(_ pane: Pane, in tab: TerminalTab) {
         let hiddenByZoom = tab.zoomedPaneID.map { $0 != pane.id } ?? false
         if hiddenByZoom || ownerWindow(of: tab, in: pane.projectID) == nil {
             warmPane(pane)
@@ -3838,6 +3844,8 @@ final class AppState {
     /// ended: the pane closes with no confirmation (nothing runs in it), and
     /// the close ends the exited session on the host.
     func handleProcessExit(_ paneID: UUID, projectID: UUID) {
+        // Macterm ended this session itself, to start its agent again.
+        guard !agentRestarts.restarting.contains(paneID) else { return }
         let pane = workspaces[projectID]?.tabs
             .compactMap { $0.splitRoot.findPane(id: paneID) }
             .first

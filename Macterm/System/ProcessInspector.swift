@@ -643,6 +643,21 @@ enum ProcessInspector {
         procArgs(pid: pid)?.execPath
     }
 
+    /// The value of `name` in the environment that `pid` started with: nil when
+    /// the kernel hides the environment (a system binary such as `/bin/zsh`),
+    /// and an empty string when the variable is not set.
+    static func startEnvironment(pid: pid_t, value name: String) -> String? {
+        guard let environment = procArgs(pid: pid)?.environment, !environment.isEmpty else { return nil }
+        let prefix = name + "="
+        return environment.first { $0.hasPrefix(prefix) }.map { String($0.dropFirst(prefix.count)) } ?? ""
+    }
+
+    private struct ProcArgs {
+        let execPath: String
+        let argv: [String]
+        let environment: [String]
+    }
+
     /// Structured KERN_PROCARGS2 parse.
     ///
     /// Layout: `[int32 argc][exec_path\0][\0 padding][argv0\0 argv1\0 …][env…]`.
@@ -653,7 +668,7 @@ enum ProcessInspector {
     /// decode losslessly with `String(decoding:as:)` (a non-UTF-8 argument
     /// yields replacement chars but keeps the field count correct — never
     /// dropped, which would also shift the window).
-    private static func procArgs(pid: pid_t) -> (execPath: String, argv: [String])? {
+    private static func procArgs(pid: pid_t) -> ProcArgs? {
         var mib: [Int32] = [CTL_KERN, KERN_PROCARGS2, pid]
         var size = 0
         guard sysctl(&mib, 3, nil, &size, nil, 0) == 0, size > MemoryLayout<Int32>.size else {
@@ -700,7 +715,19 @@ enum ProcessInspector {
             i += 1 // consume the field terminator (past `end` is harmless)
         }
         guard argv.count == Int(argc) else { return nil }
-        return (execPath, argv)
+
+        // The environment is every field up to the first empty one. The
+        // kernel's own strings follow it.
+        var environment: [String] = []
+        while i < end, buffer[i] != 0 {
+            let fieldStart = i
+            while i < end, buffer[i] != 0 {
+                i += 1
+            }
+            environment.append(String(decoding: buffer[fieldStart ..< i], as: UTF8.self))
+            i += 1
+        }
+        return ProcArgs(execPath: execPath, argv: argv, environment: environment)
     }
 
     /// Whether `argv0` names a shell (so a foreground process matching it is an

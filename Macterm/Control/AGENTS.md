@@ -17,6 +17,10 @@ The verbs:
 - `window list/new/focus/close`
 - `widget list/new/set/edit/done/remove`
 - `layout apply/save`
+- `agent list/restart` and `color restore` (the coding agents in every project)
+- `setting list/get/set/reset`
+- `command list/run` (the `AppCommand` cases)
+- `config show/reload/themes` (the ghostty config)
 - `palette list` (the palette files of the extensions, read again each time, with the error of each one). The hidden `palette exec` is the runner of a `run:` action (`CustomPaletteLaunch`).
 - `tutor`
 - `ssh` (offline, the `+ssh` of ghostty natively through `SSHWrapper`)
@@ -36,7 +40,12 @@ Rules:
   - `pane run` therefore types as given only what follows `--`. Before `--`, its own flags parse at any place, and plain words are typed. Any other word with a leading dash fails validation, and Macterm sends nothing.
   - Its text is one `.allUnrecognized` array that Macterm splits at the `--` by hand. A second array with `.postTerminator` fails the validation of ArgumentParser in debug builds.
   - `ssh` keeps `.captureForPassthrough`. It mirrors the own argv of ssh. It answers a leading `-h` or `--help` itself (`startsWithHelpFlag`).
-- **Agent skills** (`macterm skills`). There are four Agent Skills (panes, workspace, sub-agents, palettes). They are `SKILL.md` files in the format of agentskills.io. They teach coding agents this CLI.
+- **An agent manages the app** (`ControlHandler+App`), so that a user can ask any coding agent to change it.
+  - `ControlSetting.all` is the list of settings. The name is the storage key without `macterm.`. A write goes through the `Preferences` property, so its `didSet` runs. Add a new setting there. Saved passwords, updates, extensions, Project Insights and consents stay out (`ControlSetting.userOnlyPlace`).
+  - `AppCommand.controlAccess` is exhaustive. A new command does not compile until you decide: `run`, a typed verb that does the same with a target, or only the user. `command.run` must not run a command that opens a modal alert: the alert holds the main thread and the socket.
+  - No verb writes the ghostty config. The file belongs to the user. An agent edits it, and `config.reload` returns the problems in its reply.
+  - `color.restore` and `agent.restart` queue a restart (`AgentRestartQueue`, `AppState+AgentRestart`). A process reads `NO_COLOR` only when it starts. The agent that asks is in the middle of its turn, so the restart waits for the end of the turn, and longer while the user types. The pane and the session name stay. The scrollback and the background programs of the session end.
+- **Agent skills** (`macterm skills`). There are five Agent Skills (panes, workspace, sub-agents, palettes, app). They are `SKILL.md` files in the format of agentskills.io. They teach coding agents this CLI.
   - They are compiled into the binary from `Macterm/Control/AgentSkills/` (shared with the CLI target, like `ControlProtocol`). The CLI prints them offline: every skill after a header about the install, or one skill as it is. Agents install them themselves.
   - Agents load one skill at a time, so each skill embeds `AgentSkills.groundRules`.
   - We ran every example against a hermetic instance before it shipped. Keep it that way.
@@ -51,5 +60,5 @@ Rules:
   - The start is asynchronous. It is not a promise that the shell prompt is ready when the CLI returns.
 - `pane run` types through the paste path (`sendText`). `--no-submit` withholds the newline and keeps the evidence of a submission armed. `pane key <chord>` uses the key-encoding path (`sendKey`) and **bypasses `keyDown`**, so the interceptions of `keyDown` do not apply. A bare printable key must carry `.text`, or it encodes to nothing. `pane resize` exists only under `#if DEBUG`.
 
-- `Macterm/Control/`: `ControlProtocol` (shared with the CLI), `ControlSocketServer`, `ControlHandler`, and `AgentSkills/` (the text of `macterm skills`, shared with the CLI).
-- `CLI/`: the `macterm` binary. `MactermCommand` (the ArgumentParser tree), `ControlClient`, `Output`, `SSHCommand`, `TutorCommand`, `SkillsCommand`, `WidgetCommand`, `PaletteCommand` (`palette list`, and the hidden runner `palette exec`), `AskpassCommand` (the hidden `askpass`, and the debug-only `host`), and `RemotePaneCommand` (the hidden `remote-pane`, the client on a remote pane's tty).
+- `Macterm/Control/`: `ControlProtocol` (shared with the CLI), `ControlSocketServer`, `ControlHandler` with `ControlHandler+App`, `ControlSetting`, `AppCommand+ControlAccess`, and `AgentSkills/` (the text of `macterm skills`, shared with the CLI).
+- `CLI/`: the `macterm` binary. `MactermCommand` (the ArgumentParser tree), `ControlClient`, `Output`, `SSHCommand`, `TutorCommand`, `SkillsCommand`, `WidgetCommand`, `AppControlCommands` (`agent`, `color`, `setting`, `command`, `config`), `PaletteCommand` (`palette list`, and the hidden runner `palette exec`), `AskpassCommand` (the hidden `askpass`, and the debug-only `host`), and `RemotePaneCommand` (the hidden `remote-pane`, the client on a remote pane's tty).
