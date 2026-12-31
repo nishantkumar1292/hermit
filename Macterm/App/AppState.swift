@@ -1741,10 +1741,6 @@ final class AppState {
         reschedulePoll()
     }
 
-    /// Refresh `ZmxForegroundResolver`'s name→leader cache when the gate
-    /// says so (session lifecycle event, or the 30s reconcile TTL), from the
-    /// server's `session.list`. Per-tick foreground resolution reads the
-    /// cache with cheap syscalls only. A failed listing keeps the cache.
     /// A session started again under its old name, so no lifecycle event says
     /// that its shell has another pid.
     func noteSessionReplaced() {
@@ -1752,6 +1748,10 @@ final class AppState {
         notePollEvent()
     }
 
+    /// Refresh `ZmxForegroundResolver`'s name→leader cache when the gate
+    /// says so (session lifecycle event, or the 30s reconcile TTL), from the
+    /// server's `session.list`. Per-tick foreground resolution reads the
+    /// cache with cheap syscalls only. A failed listing keeps the cache.
     private func refreshZmxCacheIfDue() {
         guard !zmxRefreshInFlight, zmx.isBundled() else { return }
         guard zmxRefreshGate.shouldRefresh(now: Date()) else { return }
@@ -3852,7 +3852,10 @@ final class AppState {
     /// the close ends the exited session on the host.
     func handleProcessExit(_ paneID: UUID, projectID: UUID) {
         // Macterm ended this session itself, to start its agent again.
-        guard !agentRestarts.restarting.contains(paneID) else { return }
+        if agentRestarts.restarting[paneID] != nil {
+            agentRestarts.restarting[paneID] = true
+            return
+        }
         let pane = workspaces[projectID]?.tabs
             .compactMap { $0.splitRoot.findPane(id: paneID) }
             .first

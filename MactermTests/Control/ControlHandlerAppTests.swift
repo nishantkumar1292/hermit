@@ -13,6 +13,7 @@ struct ControlHandlerAppTests {
             projectFiles: ProjectFileStore(directoryURL: folder.appendingPathComponent("projects", isDirectory: true))
         )
         app.incubatePane = { _ in }
+        app.discoverAgentSession = { _ in nil }
         let store = ProjectStore(fileURL: folder.appendingPathComponent("projects.json"))
         let project = Project(name: "demo", path: "/tmp", sortOrder: 0)
         store.add(project)
@@ -109,6 +110,18 @@ struct ControlHandlerAppTests {
         #expect(await send(handler, "command.run", name: "noSuchCommand").error?.code == .notFound)
     }
 
+    /// The hint is what an agent runs next, so it must exist.
+    @Test
+    func each_hint_names_a_verb_of_the_cli() throws {
+        for command in AppCommand.allCases {
+            guard case let .verb(hint) = command.controlAccess else { continue }
+            let words = hint.split(separator: " ").map(String.init)
+            let help = try BundledCLI.run(Array(words.prefix(2)) + ["--help"])
+            #expect(help.stdout.contains("USAGE: macterm \(words.prefix(2).joined(separator: " "))"), "\(command.rawValue): \(hint)")
+            if words.count > 2 { #expect(ControlSetting.named(words[2]) != nil, "\(hint)") }
+        }
+    }
+
     // MARK: - agent and color
 
     @Test
@@ -203,6 +216,32 @@ struct ControlHandlerAppTests {
         #expect(pane.isPendingAgentResume)
         #expect(pane.resumableAgent?.resumeCommand == " claude --resume conversation-1")
         #expect(app.agentRestarts.restarting.isEmpty)
+    }
+
+    /// A new client would type the resume command into the old agent.
+    @Test
+    func a_session_that_does_not_end_keeps_its_pane() async throws {
+        let (_, app, pane) = try makeHandler()
+        let name = pane.sessionName
+        app.zmx = ZmxClient(
+            executableURL: { nil },
+            isBundled: { true },
+            killSession: { _ in },
+            killRemoteSession: { _, _, _ in },
+            listSessions: { [LocalSession(name: name)] },
+            endV1Sessions: { _ in true }
+        )
+        startAgent(in: pane)
+        let start = Date()
+        app.queueAgentRestart(pane, now: start)
+        app.runQueuedAgentRestarts(now: start.addingTimeInterval(4))
+        #expect(app.agentRestarts.restarting[pane.id] != nil)
+        for _ in 0 ..< 150 where !app.agentRestarts.restarting.isEmpty {
+            try await Task.sleep(for: .milliseconds(100))
+        }
+        #expect(app.agentRestarts.restarting.isEmpty)
+        #expect(!pane.isPendingAgentResume)
+        #expect(app.workspaces[pane.projectID]?.activeTab?.focusedPane === pane)
     }
 
     private func startAgent(in pane: Pane) {

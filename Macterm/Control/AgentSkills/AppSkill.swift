@@ -27,7 +27,7 @@ extension AgentSkills {
         | a look or a behavior of the app | `macterm setting list`, then `macterm setting set` |
         | a theme, a color, a font, the cursor | the config file, then `macterm config reload` |
         | an action from the menus or the palette | `macterm command list`, then `macterm command run` |
-        | the agent threads | `macterm agent list`, then the `tab` verbs |
+        | the agent threads | `macterm agent list`, then the verbs below |
 
         ## Restore color
 
@@ -95,14 +95,14 @@ extension AgentSkills {
 
         ```sh
         macterm agent list
-        macterm tab select tab:3 --project api
+        macterm pane focus --session macterm-api-8f327ce4a3f8
         macterm tab rename tab:3 "Fix login" --project api
         macterm tab new --project api --run "claude"
         macterm agent restart --session macterm-api-8f327ce4a3f8
         macterm tab close tab:3 --project api
         ```
 
-        `needs-you` means that the agent waits for an answer from the user. `paused` means that it resumes when
+        `pane focus` opens the thread also when it is in another project. `needs-you` means that the agent waits for an answer from the user. `paused` means that it resumes when
         the user opens its tab. A project that was not opened since the start of the app has no rows.
         `agent restart` waits for the end of the turn and keeps the conversation.
 

@@ -29,10 +29,28 @@ struct AgentRestartQueue {
     static let typingInterval: TimeInterval = 20
     static let expiry: TimeInterval = 3600
 
-    var entries: [UUID: Entry] = [:]
+    var entries: [UUID: Entry] = [:] {
+        didSet {
+            // App Nap can suspend an app that is behind other windows, and the
+            // poll then does not see the end of the turn. A scripted run holds
+            // an activity of its own (`BenchmarkControl`), so no test shows this.
+            if entries.isEmpty {
+                activity.map(ProcessInfo.processInfo.endActivity)
+                activity = nil
+            } else if activity == nil {
+                activity = ProcessInfo.processInfo.beginActivity(
+                    options: .userInitiatedAllowingIdleSystemSleep,
+                    reason: "An agent restarts when its turn ends"
+                )
+            }
+        }
+    }
+
+    private var activity: (any NSObjectProtocol)?
+
     /// Panes whose session Macterm ends for a restart. Their exit must not
-    /// close them.
-    var restarting: Set<UUID> = []
+    /// close them. The value says if the exit came.
+    var restarting: [UUID: Bool] = [:]
 
     /// What to do with `entry` now. Another pid means that the user stopped or
     /// restarted the agent, so the request is void. Pure.
@@ -84,7 +102,7 @@ extension AppState {
     /// Poll hook: restart each queued agent whose turn ended.
     func runQueuedAgentRestarts(now: Date = Date()) {
         guard !agentRestarts.entries.isEmpty else { return }
-        for (paneID, entry) in agentRestarts.entries {
+        for (paneID, entry) in agentRestarts.entries where agentRestarts.restarting[paneID] == nil {
             guard let (tab, pane) = agentRestartTarget(paneID) else {
                 agentRestarts.entries[paneID] = nil
                 continue
@@ -106,6 +124,16 @@ extension AppState {
         }
     }
 
+    /// Whether the server lists no session `name` any more. It answers the kill
+    /// before the session is gone. An unknown list (nil) is not an end.
+    private static func sessionEnded(_ name: String, zmx: ZmxClient) async -> Bool {
+        for _ in 0 ..< 100 {
+            if let sessions = await zmx.listSessions(), !sessions.contains(where: { $0.name == name }) { return true }
+            try? await Task.sleep(for: .milliseconds(100))
+        }
+        return false
+    }
+
     private func agentRestartTarget(_ paneID: UUID) -> (TerminalTab, Pane)? {
         for tab in workspaces.values.flatMap(\.tabs) {
             if let pane = tab.splitRoot.findPane(id: paneID) { return (tab, pane) }
@@ -122,18 +150,20 @@ extension AppState {
         // started in, which `cd` can have moved away from the project.
         let directory = pane.liveForegroundPID.flatMap { ProcessInspector.workingDirectory(pid: $0) } ?? pane.liveLocalWorkingDirectory()
         logger.info("restarting \(agent.kind.rawValue, privacy: .public) in \(name, privacy: .public)")
-        agentRestarts.restarting.insert(pane.id)
-        Task { [weak self, weak pane, weak tab, zmx] in
+        agentRestarts.restarting[pane.id] = false
+        Task { [weak self, weak pane, zmx] in
             await zmx.killSession(name)
-            // The server answers before the session is gone. A client that
-            // connects in between shows the old session, which then ends.
-            for _ in 0 ..< 50 {
-                guard let sessions = await zmx.listSessions(), sessions.contains(where: { $0.name == name }) else { break }
-                try? await Task.sleep(for: .milliseconds(100))
+            let ended = await Self.sessionEnded(name, zmx: zmx)
+            guard let self, let pane else { return }
+            let clientExited = agentRestarts.restarting.removeValue(forKey: pane.id) ?? false
+            guard let (tab, _) = agentRestartTarget(pane.id) else { return }
+            guard ended else {
+                // A new client would show the old session, and the resume
+                // command would go to the agent in it as a prompt.
+                logger.error("cannot restart in \(name, privacy: .public): the old session did not end")
+                if clientExited { handleProcessExit(pane.id, projectID: pane.projectID) }
+                return
             }
-            guard let self, let pane, let tab else { return }
-            agentRestarts.restarting.remove(pane.id)
-            guard agentRestartTarget(pane.id) != nil else { return }
             pane.destroySurface()
             pane.prepareAgentRestart(agent, directory: directory)
             pane.requestSurfaceReattach()

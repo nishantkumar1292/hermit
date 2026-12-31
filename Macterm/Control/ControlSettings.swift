@@ -67,7 +67,11 @@ struct ControlSetting {
         text(Keys.tabIconSymbol, \.tabIconSymbol, choices: Preferences.tabIconChoices, "Icon of each tab with no coding agent."),
         choice(Keys.sidebarIconSize, \.sidebarIconSize, "Size of the sidebar icons."),
         toggle(Keys.showAgentIcons, \.showAgentIcons, "Show the logo of the coding agent that runs in a tab."),
-        toggle(Keys.showTabStatusIndicator, \.showTabStatusIndicator, "Show if a tab works, is done, or needs you."),
+        toggle(
+            Keys.showTabStatusIndicator,
+            \.showTabStatusIndicator,
+            "Show the counts, the agent captions and the status of the tabs in the sidebar."
+        ),
         toggle(Keys.showNewProjectButton, \.showNewProjectButton, "Show the New Project button."),
         toggle(Keys.showProjectNewTabButton, \.showProjectNewTabButton, "Show the new tab button of each project."),
         toggle(Keys.peekSidebarWhenHidden, \.peekSidebarWhenHidden, "Show a hidden sidebar while the pointer is at the window edge."),
