@@ -966,6 +966,24 @@ struct PaneTests {
         let p = claudePane()
         p.noteDesktopNotification(body: "Claude is waiting for your input")
         #expect(!p.awaitingInput)
+        #expect(p.inputRequests.isEmpty)
+        #expect(TabStatus(pane: p) == .waiting)
+        p.clearAwaitingInput()
+        #expect(TabStatus(pane: p) == .idle)
+    }
+
+    @Test
+    func a_reminder_cannot_replace_a_request_or_a_running_agent() {
+        let p = waitingClaudePane()
+        p.noteDesktopNotification(body: "Claude is waiting for your input")
+        #expect(TabStatus(pane: p) == .needsYou)
+        p.clearAwaitingInput()
+        p.noteDesktopNotification(body: "Claude is waiting for your input")
+        p.recordUserInteraction()
+        p.markCommandRunning()
+        p.noteDesktopNotification(body: "Claude is waiting for your input")
+        #expect(TabStatus(pane: p) == .running)
+        #expect(!p.waitingForPrompt)
     }
 
     @Test

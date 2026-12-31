@@ -7,15 +7,8 @@ import SwiftUI
 /// row and the tab switcher's cards (#344) so the two can never disagree about
 /// the user's preferences.
 ///
-/// It draws identity only: the chosen tab icon (`tabIconSymbol`, which the
-/// sidebar may override per row), or a live AI agent's logo in its place
-/// (`showAgentIcons`). Status never changes it. The state of a tab is in its
-/// status column at the trailing end (`TabStatusAccessory`), so a row of
-/// Claude sessions keeps one logo per row and the column says which one
-/// works, which one waits and which one stopped. Reading the preferences in
-/// one view is what keeps a second surface from quietly re-deriving them and
-/// drifting: the switcher's first cut hardcoded a terminal symbol, honouring
-/// none of them.
+/// The icon identifies the tab or its agent. The sidebar and tab switcher
+/// show status separately, so a change in activity never hides the logo.
 ///
 /// `Preferences.noIcon` means the user asked for no icon, so nothing is drawn
 /// unless an agent logo is live. In that case it resolves to no view at all
@@ -33,7 +26,7 @@ struct TabGlyph: View {
     /// color. nil keeps the hierarchical `.secondary` these glyphs have
     /// always used — which is NOT the same as passing `Color.secondary`,
     /// since the hierarchical style resolves against a selected sidebar row's
-    /// own foreground (see `SidebarTabRow.iconStyle`). The sidebar passes the
+    /// own foreground. The sidebar passes the
     /// project's tag color; the switcher passes its selected/unselected color.
     var tint: Color?
 
@@ -81,42 +74,19 @@ extension TabStatus {
                 defaultValue: "Done",
                 comment: "Tooltip of a tab whose command finished. A state, not a button"
             )
+        case .waiting:
+            String(localized: "Waiting", comment: "The agent is ready for the next prompt after a reply")
         case .idle:
             nil
         }
     }
 }
 
-/// The status glyph of a tab (`TabStatus`), one shape for each state, so no
-/// state depends on color alone:
-///
-/// - Needs You: `questionmark.bubble.fill` in `MactermTheme.warning`. It
-///   bounces one time when it arrives, and not under Reduce Motion.
-/// - Running: AppKit's own spinner (`StatusSpinner`), in the tab switcher only
-///   (`showsSpinner`).
-/// - Failed: `xmark.circle.fill` in `MactermTheme.failure`.
-/// - Done (the run ended while the user did not look): a dot in
-///   `MactermTheme.success`.
-/// - Idle: nothing.
-///
-/// The sidebar draws it in the trailing slot of a tab row and in the roll-up
-/// of a collapsed project; the tab switcher draws it at the end of a card's
-/// title row.
-///
-/// Every glyph stays mounted and the status only changes opacities. In a
-/// `List` row, a branch that swaps the view tree tears the row down (see
-/// `SidebarProjectHeader`), and a spinner that came and went would start
-/// again from zero. On a selected row with the accent background, every
-/// glyph draws white (`backgroundProminence == .increased`), as the unread
-/// dot of Mail does.
-///
-/// It takes no hits: a click, a drag or a right-click on the slot is the
-/// row's. Its tooltip is therefore on the row (`TabStatusColumn`).
+/// The tab switcher shows a spinner for a running tab. Keep it mounted
+/// across status changes so that it does not start again from zero.
+/// The sidebar uses a static symbol instead (`SidebarStatusSymbol`).
 struct TabStatusAccessory: View {
     let status: TabStatus
-    /// Whether a tab that runs shows the spinner. Off in the sidebar, where
-    /// the Running section (`RunningSection`) shows those tabs.
-    var showsSpinner = true
 
     @AppStorage(Preferences.Keys.sidebarIconSize)
     private var iconSize: SidebarIconSize
@@ -149,16 +119,20 @@ struct TabStatusAccessory: View {
                 .symbolEffect(.bounce, value: needsYouArrivals)
                 .opacity(status == .needsYou ? 1 : 0)
             StatusSpinner(
-                isSpinning: showsSpinner && status == .running,
+                isSpinning: status == .running,
                 controlSize: iconSize.statusSpinnerControlSize,
                 isOnAccent: isOnAccent
             )
             .frame(width: iconSize.statusSpinnerSide, height: iconSize.statusSpinnerSide)
-            .opacity(showsSpinner && status == .running ? 1 : 0)
+            .opacity(status == .running ? 1 : 0)
             Image(systemName: "xmark.circle.fill")
                 .font(.system(size: symbolPoints * scale))
                 .foregroundStyle(color(MactermTheme.failure))
                 .opacity(status == .failed ? 1 : 0)
+            Image(systemName: "clock")
+                .font(.system(size: symbolPoints * scale))
+                .foregroundStyle(color(.secondary))
+                .opacity(status == .waiting ? 1 : 0)
             Circle()
                 .fill(color(MactermTheme.success))
                 .frame(width: 7 * scale, height: 7 * scale)

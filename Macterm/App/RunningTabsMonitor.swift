@@ -1,12 +1,8 @@
 import AppKit
 import Observation
 
-/// Keeps the members of the Running section current (`RunningTabs`). One for
-/// the app: every window and both copies of a window's sidebar show the same
-/// rows.
-///
-/// It polls nothing. It observes the status of each tab, and it sleeps until
-/// the next date on which a row can come or go.
+/// Share run times across windows. Observe tab status and sleep until
+/// the next time that a timer entry can appear or expire.
 @MainActor @Observable
 final class RunningTabsMonitor {
     /// The rows, in order. Written only when they change.

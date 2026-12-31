@@ -1437,8 +1437,7 @@ private struct AppearanceSettings: View {
                 Toggle(isOn: $showTabStatusIndicator) {
                     Text("Show tab status indicator")
                     Text(String(localized: """
-                    Shows the tabs that run at the top of the sidebar. At the end of each tab row, \
-                    a dot shows that a command ended, and a question mark shows that Claude Code waits for your answer.
+                    Shows each agent’s status under the tab title. The sidebar counts the tabs that run and the tabs that need your input.
                     """))
                     .settingsDescription()
                 }
