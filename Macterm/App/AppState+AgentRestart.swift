@@ -47,6 +47,20 @@ struct AgentRestartQueue {
 }
 
 extension AppState {
+    /// Read the sessions and the foreground of each pane now. The poll stops
+    /// while no window is visible, and the session list is up to 30 s old, but
+    /// a CLI reply must say what runs now.
+    func refreshAgentsNow() async {
+        if zmx.isBundled(), let sessions = await zmx.listSessions() { ZmxForegroundResolver.updateCache(sessions) }
+        for pane in workspaces.values.flatMap(\.tabs).flatMap({ $0.splitRoot.allPanes() })
+            where !pane.isRemote && pane.nsView?.surface != nil
+        {
+            pane.refreshForegroundProcess()
+            pane.settleTerminalActivityIfQuiet()
+        }
+        refreshResumableAgentSessions()
+    }
+
     /// Why Macterm cannot restart the agent of `pane`, in English for the CLI,
     /// or nil when it can.
     func agentRestartProblem(_ pane: Pane) -> String? {
@@ -124,6 +138,8 @@ extension AppState {
             pane.prepareAgentRestart(agent, directory: directory)
             pane.requestSurfaceReattach()
             warmIfUnrendered(pane, in: tab)
+            // The same name has a new shell now.
+            noteSessionReplaced()
             saveWorkspaces()
             if tab.focusedPaneID == pane.id, activeProjectID == pane.projectID, NSApp.isActive {
                 DispatchQueue.main.async { self.restoreFocusToActivePane() }

@@ -1745,6 +1745,13 @@ final class AppState {
     /// says so (session lifecycle event, or the 30s reconcile TTL), from the
     /// server's `session.list`. Per-tick foreground resolution reads the
     /// cache with cheap syscalls only. A failed listing keeps the cache.
+    /// A session started again under its old name, so no lifecycle event says
+    /// that its shell has another pid.
+    func noteSessionReplaced() {
+        zmxRefreshGate.noteSessionLifecycle()
+        notePollEvent()
+    }
+
     private func refreshZmxCacheIfDue() {
         guard !zmxRefreshInFlight, zmx.isBundled() else { return }
         guard zmxRefreshGate.shouldRefresh(now: Date()) else { return }

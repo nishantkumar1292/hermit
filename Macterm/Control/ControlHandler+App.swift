@@ -160,11 +160,13 @@ extension ControlHandler {
 
     // MARK: - agent and color
 
-    func agentList() -> ControlData {
-        ControlData(agents: agentPanes().map { agentInfo($0.pane, in: $0.tab, of: $0.workspace) })
+    func agentList() async -> ControlData {
+        await appState.refreshAgentsNow()
+        return ControlData(agents: agentPanes().map { agentInfo($0.pane, in: $0.tab, of: $0.workspace) })
     }
 
-    func agentRestart(_ args: ControlArgs) throws -> ControlData {
+    func agentRestart(_ args: ControlArgs) async throws -> ControlData {
+        await appState.refreshAgentsNow()
         let (_, workspace) = try resolveWorkspace(args)
         let (tab, pane) = try resolvePane(args, in: workspace)
         try queueRestart(of: pane)
@@ -173,7 +175,8 @@ extension ControlHandler {
 
     /// Give the color back to an agent that started without it, or with
     /// `all`, to each of them. An agent that has color stays as it is.
-    func colorRestore(_ args: ControlArgs) throws -> ControlData {
+    func colorRestore(_ args: ControlArgs) async throws -> ControlData {
+        await appState.refreshAgentsNow()
         if let value = getenv("NO_COLOR"), value.pointee != 0 {
             throw ControlError(
                 code: .badRequest,

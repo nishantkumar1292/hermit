@@ -134,9 +134,9 @@ final class ControlHandler {
         case "config.show": return configShow()
         case "config.reload": return configReload()
         case "config.themes": return configThemes()
-        case "agent.list": return agentList()
-        case "agent.restart": return try agentRestart(args)
-        case "color.restore": return try colorRestore(args)
+        case "agent.list": return await agentList()
+        case "agent.restart": return try await agentRestart(args)
+        case "color.restore": return try await colorRestore(args)
         default:
             throw ControlError(
                 code: .unknownCommand,
