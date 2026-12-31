@@ -211,8 +211,6 @@ struct SidebarContent: View {
     /// This copy of the sidebar, for `RunningTabsMonitor.setPointer`.
     @State
     private var sidebarID = UUID()
-    @State
-    private var sidebarHeight: CGFloat = 0
     /// The row that the list must scroll to (`revealInList`).
     @State
     private var revealedItem: SidebarItem?
@@ -230,16 +228,9 @@ struct SidebarContent: View {
     }
 
     var body: some View {
-        // The Running section is above the List and not in its top inset: the
-        // rows of the List would scroll behind its text.
         VStack(spacing: 0) {
-            RunningSection(
-                sidebarHeight: sidebarHeight,
-                activeItem: activeItem,
-                onOpen: { openFromRunningSection($0) },
-                rowMenu: { contextMenu(for: [$0]) }
-            )
-            .allowsHitTesting(isInteractive)
+            RunningSection(onOpen: openFromRunningSection)
+                .allowsHitTesting(isInteractive)
             ScrollViewReader { proxy in
                 tabList
                     .onChange(of: revealedItem) { _, item in
@@ -262,9 +253,7 @@ struct SidebarContent: View {
             else { return }
             revealInList(.tab(projectID: projectID, tabID: tabID))
         }
-        .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { sidebarHeight = $0 }
-        // No row of the section comes or goes while the user moves the pointer
-        // in the sidebar, so no row moves under a click.
+        // Defer new elapsed times while the pointer moves over the sidebar.
         .background(RowHoverTracker(isHovered: Binding(
             get: { false },
             set: { appState.runningTabs.setPointer(isOver: $0, sidebar: sidebarID) }
@@ -485,17 +474,7 @@ struct SidebarContent: View {
         }
     }
 
-    /// The row of the tab that this window shows.
-    private var activeItem: SidebarItem? {
-        SidebarSelectionReconciliation.desiredSelection(
-            activeProjectID: windowState.activeProjectID,
-            activeTabID: activeTabID
-        ).first
-    }
-
-    /// A click on a row of the Running section: show the tab, and show its row
-    /// in the list too. The selection does the navigation, as for a click on
-    /// that row.
+    /// The Running menu uses the same selection as a click on a tab.
     private func openFromRunningSection(_ item: SidebarItem) {
         revealInList(item)
         presentation.selection = [item]
@@ -563,8 +542,6 @@ struct SidebarContent: View {
                 .help("Not running. Select it to restore it from its saved layout.")
             }
         }
-        // An unloaded row has no status, but keeps the column's inset, so its
-        // title wraps at the width of every other row.
         .modifier(TabStatusColumn(tab: tab))
         .frame(maxWidth: .infinity, alignment: .leading)
         .contentShape(Rectangle())
@@ -644,6 +621,7 @@ struct SidebarContent: View {
             presentation: presentation,
             isInteractive: isInteractive,
             projectColor: project.color,
+            projectName: Project.isSynthetic(project.id) ? nil : project.name,
             onRename: { newName in
                 tab.customTitle = newName.isEmpty ? nil : newName
                 appState.saveWorkspaces()
@@ -1173,14 +1151,10 @@ struct SidebarContent: View {
 /// **The hover state lives here, not on `SidebarContent`.** Held one level up
 /// it was read inside the `List` builder, so a single pointer crossing
 /// invalidated the pinned section, every project, and every tab row. The
-/// status of the tabs is read here for the same reason (`statusRollUp`).
+/// status of the tabs is read here for the same reason.
 ///
-/// **A collapsed project shows the status of its hidden tabs** in the slot of
-/// the "+": the highest `TabStatus` of its tabs, with a count when two or more
-/// tabs share it (`TabStatus.rollUp`). An expanded project shows nothing
-/// there, because its rows show their own. On hover the roll-up fades out and
-/// the "+" fades in, on the same `isRevealed` value. The title yields room to
-/// the roll-up as it does to the "+": a padding number, never a branch.
+/// A project shows input and running counts together. A collapsed project
+/// also shows the most important completion. The "+" shares that space.
 private struct SidebarProjectHeader: View {
     let project: Project
     let index: Int
@@ -1199,9 +1173,10 @@ private struct SidebarProjectHeader: View {
     private var showTabStatusIndicator: Bool
     @State
     private var isHovered = false
-    /// The measured width of the roll-up: the count and the slot.
+    /// At small widths, keep the project name and drop the numbers.
     @State
     private var rollUpWidth: CGFloat = projectActionSize
+    @State private var compactCounts = false
 
     /// Whether the action occupies the row at all. A user who turns the
     /// preference off pays none of its width — which is why this branch is
@@ -1214,26 +1189,15 @@ private struct SidebarProjectHeader: View {
         isInteractive && showProjectNewTabButton && isHovered
     }
 
-    /// What a collapsed project shows for its hidden tabs. Nil while the
-    /// project is expanded, while no tab has anything to show, or while the
-    /// status indicator is off. A tab that runs does not count: the Running
-    /// section shows it, and it would hide a tab that failed.
-    private var statusRollUp: TabStatus.RollUp? {
-        guard showTabStatusIndicator, !isExpanded else { return nil }
-        return TabStatus.rollUp(tabs.map(\.status).filter { $0 != .running })
-    }
-
-    /// The title's trailing inset: the room of the "+" while it shows, the
-    /// room of the roll-up while that shows, the ordinary inset otherwise.
-    /// The larger one wins, so a hover over a collapsed, busy project moves
-    /// the title only when the roll-up and the "+" differ in width.
-    private var titleTrailingInset: CGFloat {
-        let action = isRevealed ? projectActionRevealedInset : rowTrailingInset
-        guard statusRollUp != nil else { return action }
-        return max(action, rowTrailingInset, projectActionTrailingInset + rollUpWidth + projectActionGap)
+    private var counts: [TabStatus.RollUp] {
+        guard showTabStatusIndicator else { return [] }
+        return TabStatus.projectCounts(tabs.map(\.status), isExpanded: isExpanded)
     }
 
     var body: some View {
+        let counts = counts
+        let actionInset = isRevealed ? projectActionRevealedInset : rowTrailingInset
+        let countInset = counts.isEmpty ? 0 : projectActionTrailingInset + rollUpWidth + projectActionGap
         SidebarProjectRow(
             project: project,
             index: index,
@@ -1254,27 +1218,12 @@ private struct SidebarProjectHeader: View {
         // nonsense. While idle the inset is zero, so the grab area is the
         // whole row exactly as it was.
         .draggable(MovableProject(projectID: project.id))
-        // The action's room opens ONLY while revealed; at rest the title keeps
-        // the ordinary row inset and is laid out precisely as it was before
-        // this feature. The title yields 14pt to the pointer and takes it
-        // straight back.
-        .padding(.trailing, titleTrailingInset)
-        // The roll-up takes no hits, so its tooltip is on the row under it
-        // (not verified with a pointer). A hover that reveals the "+" hides
-        // the roll-up, and the tooltip with it.
-        .help(isRevealed ? "" : statusRollUp?.status.label ?? "")
-        // Overlaid at the trailing edge rather than placed in an `HStack`, so
-        // the button's own position is fixed and only the TITLE's inset
-        // moves — and applied OUTSIDE the title's inset, which is what puts
-        // it at the row's right end instead of a rowTrailingInset gutter's
-        // width short of it. Under an idle row it sits, invisible and inert,
-        // over the title's last few points, which costs that title nothing:
-        // a zero-opacity overlay takes no space and answers no clicks. The
-        // roll-up shares the slot, so its glyph is on the axis of the "+"
-        // and of every tab row's status slot.
+        .padding(.trailing, max(actionInset, countInset))
+        .onGeometryChange(for: Bool.self) { $0.size.width < 140 } action: { compactCounts = $0 }
+        .help(isRevealed ? "" : counts.map(\.description).joined(separator: "  "))
         .overlay(alignment: .trailing) {
             ZStack(alignment: .trailing) {
-                rollUpView
+                rollUpView(counts)
                 newTabButton
             }
             .padding(.trailing, projectActionTrailingInset)
@@ -1306,48 +1255,46 @@ private struct SidebarProjectHeader: View {
         .accessibilityLabel("New Tab in \(project.name)")
     }
 
-    /// The roll-up: the count, then the glyph in the slot of the "+". Always
-    /// mounted; the values hide it. An empty count takes no width.
-    private var rollUpView: some View {
-        let rollUp = statusRollUp
-        let count = rollUp.map { $0.count >= 2 ? $0.count.formatted() : "" } ?? ""
-        return HStack(spacing: 0) {
-            Text(verbatim: count)
-                .font(.caption.monospacedDigit())
-                .foregroundStyle(.secondary)
-                .padding(.trailing, count.isEmpty ? 0 : 2)
-            TabStatusAccessory(status: rollUp?.status ?? .idle)
-                .frame(width: projectActionSize, height: projectActionSize)
+    private func rollUpView(_ counts: [TabStatus.RollUp]) -> some View {
+        HStack(spacing: compactCounts ? 3 : 6) {
+            ForEach(counts, id: \.status) { count in
+                HStack(spacing: 3) {
+                    SidebarStatusSymbol(status: count.status)
+                    if !compactCounts { Text(verbatim: count.count.formatted()) }
+                }
+                .accessibilityElement(children: .ignore)
+                .accessibilityLabel(count.description)
+            }
         }
+        .font(.caption.weight(.semibold).monospacedDigit())
         .fixedSize()
         .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { rollUpWidth = $0 }
-        .opacity(isRevealed || rollUp == nil ? 0 : 1)
+        .opacity(isRevealed ? 0 : 1)
         .allowsHitTesting(false)
-        .accessibilityElement(children: .ignore)
-        .accessibilityLabel(rollUp?.status.label ?? "")
-        .accessibilityValue(count)
-        .accessibilityHidden(rollUp == nil)
     }
 }
 
-/// The status column of a tab row: one fixed slot at the row's trailing
-/// edge, on the axis of a project header's hover "+", that shows the tab's
-/// `TabStatus` (`TabStatusAccessory`). The leading icon says which agent or
-/// tab it is; this slot says what it does.
-///
-/// While the status indicator is on, the title's trailing inset is a
-/// constant: `projectActionRevealedInset`, the room a project title yields to
-/// its "+". A state change only changes opacities in the slot, so it never
-/// re-wraps a title or moves a row. While it is off, the slot takes no width:
-/// a preference may restructure the row, a state change may not.
-///
-/// The slot takes no hits (the spinner's AppKit view refuses them as well),
-/// so the row's click to select, drag, right-click menu and drop insertion
-/// line are as they were. The tooltip of the status is on the row
-/// (`TabStatusTooltip`), under the slot, because a view that takes no hits
-/// can get no tooltip. Not verified with a pointer: that the row tooltip
-/// shows over the slot, and that a nearer tooltip (a title that ends in an
-/// ellipsis, "Not running" on an unloaded pinned row) still wins over it.
+private extension TabStatus.RollUp {
+    var description: String { "\(status.label ?? "") \(count.formatted())" }
+}
+
+extension TerminalTab {
+    /// Codex can repeat the project name in an automatic title.
+    func titleUnderProject(_ name: String?) -> String {
+        let title = sidebarRowTitle
+        guard let name, customTitle == nil, agentIcon == .codex, splitRoot.allPanes().count == 1 else { return title }
+        let suffix = " | \(name)"
+        return title.hasSuffix(suffix) && title.count > suffix.count ? String(title.dropLast(suffix.count)) : title
+    }
+
+    /// A saved agent can have a logo before it starts. Only a live agent
+    /// can be idle. A program without a known logo can also request input.
+    var showsAgentStatus: Bool {
+        splitRoot.allPanes().contains { $0.agentIcon != nil || $0.awaitingInput }
+    }
+}
+
+/// Shell rows keep a fixed trailing slot. Agent captions use the full width.
 private struct TabStatusColumn: ViewModifier {
     /// Nil for an unloaded pinned row: it shows no status.
     let tab: TerminalTab?
@@ -1355,47 +1302,24 @@ private struct TabStatusColumn: ViewModifier {
     private var showTabStatusIndicator: Bool
 
     func body(content: Content) -> some View {
+        let hasSlot = showTabStatusIndicator && tab?.showsAgentStatus != true
+        let status = hasSlot ? (tab?.status ?? .idle) : .idle
         content
             .frame(maxWidth: .infinity, alignment: .leading)
-            .padding(.trailing, showTabStatusIndicator ? projectActionRevealedInset : rowTrailingInset)
-            .modifier(TabStatusTooltip(tab: tab, isShown: showTabStatusIndicator))
+            .padding(.trailing, hasSlot ? projectActionRevealedInset : rowTrailingInset)
+            .help(status.label ?? "")
             .overlay(alignment: tabStatusSlotAlignment) {
-                TabStatusSlot(tab: tab, isShown: showTabStatusIndicator)
+                Text(verbatim: "X")
+                    .hidden()
+                    .frame(width: projectActionSize)
+                    .overlay {
+                        SidebarStatusSymbol(status: status)
+                            .opacity(status == .idle ? 0 : 1)
+                    }
                     .padding(.trailing, projectActionTrailingInset)
+                    .allowsHitTesting(false)
             }
-    }
-}
-
-/// The status as the row's tooltip ("Running", "Needs You"). Its own
-/// modifier, so only it and the slot read `tab.status`. An empty string shows
-/// no tooltip.
-private struct TabStatusTooltip: ViewModifier {
-    let tab: TerminalTab?
-    let isShown: Bool
-
-    func body(content: Content) -> some View {
-        content.help(isShown ? (tab?.status.label ?? "") : "")
-    }
-}
-
-/// The slot of `TabStatusColumn`. Its own view, so a state change re-renders
-/// the slot and not the row: only this body (and `TabStatusTooltip`) reads
-/// `tab.status`. It draws nothing for a tab that runs, because the Running
-/// section shows that tab. VoiceOver and the tooltip still say "Running".
-private struct TabStatusSlot: View {
-    let tab: TerminalTab?
-    let isShown: Bool
-
-    var body: some View {
-        let status = isShown ? (tab?.status ?? .idle) : .idle
-        // A hidden line of the row's own font is the slot's body: it gives the
-        // slot the height and the first baseline of one title line, so the
-        // glyph centers on the first line of a title that wraps.
-        Text(verbatim: "X")
-            .hidden()
-            .frame(width: projectActionSize)
-            .overlay { TabStatusAccessory(status: status, showsSpinner: false) }
-            .allowsHitTesting(false)
+            .accessibilityValue(status.label ?? "")
     }
 }
 
@@ -1430,6 +1354,7 @@ private struct SidebarProjectRow: View {
         } else {
             HStack(spacing: 4) {
                 FadingText(project.name)
+                    .fontWeight(.semibold)
                 if project.isRemote {
                     // Remote project (#104): panes live on this host over ssh.
                     Image(systemName: "network")
@@ -1502,25 +1427,35 @@ private struct SidebarTabRow: View {
     /// tab row never carries a stripe. Nil for an untagged project and for
     /// the pinned rows, which belong to none.
     var projectColor: ProjectColor?
+    var projectName: String?
     let onRename: (String) -> Void
     @Environment(AppState.self)
     private var appState
     @AppStorage(Preferences.Keys.tabIconSymbol)
     private var tabIconSymbol: String
-    @AppStorage(Preferences.Keys.showAgentIcons)
-    private var showAgentIcons: Bool
+    @AppStorage(Preferences.Keys.showTabStatusIndicator)
+    private var showTabStatusIndicator: Bool
     @FocusState
     private var focused: Bool
 
     private var renameTarget: SidebarRenameTarget { .tab(tab.id) }
 
-    @ViewBuilder
     private var titleContent: some View {
+        VStack(alignment: .leading, spacing: 2) {
+            title
+            if showTabStatusIndicator, tab.showsAgentStatus {
+                AgentStatusLine(tab: tab)
+            }
+        }
+    }
+
+    @ViewBuilder
+    private var title: some View {
         if isInteractive, presentation.isRenaming(renameTarget) {
             ZStack(alignment: .topLeading) {
                 // Holds the row's height while the one-line field is up, so
                 // renaming a two-line row doesn't make the rows below jump.
-                Text(tab.sidebarRowTitle)
+                Text(tab.titleUnderProject(projectName))
                     .lineLimit(2)
                     .fixedSize(horizontal: false, vertical: true)
                     .hidden()
@@ -1537,13 +1472,8 @@ private struct SidebarTabRow: View {
                     }
             }
         } else {
-            TabRowTitle(tab: tab)
+            TabRowTitle(tab: tab, projectName: projectName)
         }
-    }
-
-    /// The tab's live agent logo, unless disabled in Settings.
-    private var agentIcon: AgentIcon? {
-        showAgentIcons ? tab.agentIcon : nil
     }
 
     /// The effective icon symbol: the override wins over the preference.
@@ -1557,17 +1487,6 @@ private struct SidebarTabRow: View {
     @MainActor
     private var tagColor: Color? {
         projectColor.map { MactermTheme.color(for: $0) }
-    }
-
-    /// The icon's style: the tag when tagged, else the hierarchical
-    /// `.secondary` the row has always used. `AnyShapeStyle` because the two
-    /// arms are different style types — a `??` would bind the whole
-    /// expression to `Color` and silently swap `HierarchicalShapeStyle`
-    /// (which resolves against a selected row's own foreground) for the fixed
-    /// `Color.secondary`, changing every UNTAGGED row.
-    @MainActor
-    private var iconStyle: AnyShapeStyle {
-        tagColor.map { AnyShapeStyle($0) } ?? AnyShapeStyle(.secondary)
     }
 
     var body: some View {
@@ -1686,6 +1605,7 @@ private struct PinTabDropZone: View {
 /// their own labels: the row carries one tab icon regardless.
 private struct TabRowTitle: View {
     let tab: TerminalTab
+    let projectName: String?
 
     var body: some View {
         if tab.customTitle == nil, (2 ... 3).contains(tab.splitRoot.allPanes().count) {
@@ -1699,7 +1619,7 @@ private struct TabRowTitle: View {
         } else {
             // A single title wraps onto a second line rather than fading
             // out: Claude Code's session titles rarely fit on one line.
-            WrappingTitle(tab.sidebarRowTitle)
+            WrappingTitle(tab.titleUnderProject(projectName))
         }
     }
 }

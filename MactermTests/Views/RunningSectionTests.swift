@@ -24,16 +24,44 @@ struct RunningSectionTests {
         #expect(text == expected)
     }
 
+    @MainActor
     @Test
-    func every_row_shows_until_the_section_takes_half_of_the_sidebar() {
-        let row = RunningSectionMetrics.rowHeight
-        #expect(RunningSectionMetrics.rowsHeight(count: 0, sidebarHeight: 1000) == 0)
-        #expect(RunningSectionMetrics.rowsHeight(count: 12, sidebarHeight: 1000) == 12 * row)
-        let capped = RunningSectionMetrics.rowsHeight(count: 40, sidebarHeight: 1000)
-        #expect(capped + RunningSectionMetrics.headerHeight + RunningSectionMetrics.footerHeight <= 500)
-        // Half a row at the end says that there are more.
-        #expect((capped / row).truncatingRemainder(dividingBy: 1) == 0.5)
-        // A sidebar that is not measured yet, or that is very short.
-        #expect(RunningSectionMetrics.rowsHeight(count: 3, sidebarHeight: 0) == 1.5 * row)
+    func only_an_automatic_codex_title_omits_the_project_suffix() throws {
+        let tab = TerminalTab(projectPath: "/work", projectID: UUID())
+        let pane = try #require(tab.focusedPane)
+        pane.receiveReportedTitle("Review | work", programPID: 42)
+        pane.applyForegroundRefresh(name: "codex", foregroundPID: 42)
+        try #require(tab.agentIcon == .codex)
+        #expect(tab.titleUnderProject("work") == "Review")
+        #expect(tab.titleUnderProject("other") == "Review | work")
+        #expect(tab.titleUnderProject(nil) == "Review | work")
+        tab.customTitle = "My review | work"
+        #expect(tab.titleUnderProject("work") == "My review | work")
+    }
+
+    @MainActor
+    @Test
+    func activity_follows_project_order_and_counts_each_tab_once() throws {
+        let projects = [Project(name: "B", path: "/b"), Project(name: "A", path: "/a")]
+        let all = [PinnedTabs.project] + projects + [ScratchTabs.project]
+        let spaces = Dictionary(uniqueKeysWithValues: all.map {
+            ($0.id, Workspace(projectID: $0.id, projectPath: $0.path))
+        })
+        for space in spaces.values {
+            space.activeTab?.focusedPane?.applyProgramStatus([.init(state: .working)])
+        }
+        let pane = try #require(spaces[projects[0].id]?.activeTab?.focusedPane)
+        pane.applyProgramStatus([.init(state: .blocked, kind: .permission), .init(state: .working)])
+        let activity = SidebarActivity(projects: projects, workspaces: spaces)
+        #expect(activity.needsYouCount == 1)
+        #expect(activity.runningCount == 3)
+        #expect(activity.running.map(\.id) == [PinnedTabs.projectID, projects[1].id, ScratchTabs.projectID])
+
+        pane.applyProgramStatus([.init(state: .working)])
+        let resumed = SidebarActivity(projects: projects, workspaces: spaces)
+        #expect(resumed.needsYouCount == 0)
+        #expect(resumed.running.map(\.id) == all.map(\.id))
+        pane.applyProgramStatus([.init(state: .done)])
+        #expect(SidebarActivity(projects: projects, workspaces: spaces).runningCount == 3)
     }
 }

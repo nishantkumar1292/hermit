@@ -396,14 +396,8 @@ final class Preferences {
         didSet { Keys.showAgentIcons.write(showAgentIcons, to: defaults) }
     }
 
-    /// Show the status column of each tab (`TabStatusAccessory`): one slot at
-    /// the trailing end of the row with a spinner while it runs, a dot when a
-    /// run ends while the user does not look, a red cross for a failure, and
-    /// a question bubble while Claude Code waits for an answer. A collapsed
-    /// project shows the status of its hidden tabs in the same slot. On by
-    /// default. Off keeps the rows as plain titles, and the slot takes no
-    /// width. The tracking runs either way: `pane list` reports the state
-    /// (#705).
+    /// Show the sidebar counts, agent captions, and tab status symbols.
+    /// Hiding them does not stop execution tracking for `pane list`.
     var showTabStatusIndicator: Bool {
         didSet { Keys.showTabStatusIndicator.write(showTabStatusIndicator, to: defaults) }
     }

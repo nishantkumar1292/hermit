@@ -1,28 +1,11 @@
 import Foundation
 
-/// The members of the Running section at the top of the sidebar
-/// (`RunningSection`), and the rules for when a tab enters it, stays in it and
-/// leaves it. Pure: the caller gives the statuses and the time
-/// (`RunningTabsMonitor`).
-///
-/// - **Enter**: after `entryDelay` of one run without a break. A tab that
-///   needs the user enters at once.
-/// - **Stay**: a tab that asks a question keeps its row. Its status changes in
-///   place.
-/// - **Leave**: `exitDelay` after the run ended. The row shows how it ended
-///   until then. A tab that closes leaves at once.
-/// - **Order**: the order of entry. A new row goes to the end, and no status
-///   change moves a row.
-///
-/// A filter on `TerminalTab.status` is not enough. Claude Code ends its
-/// progress about 6 s before its question arrives (see "Needs You" in
-/// `Macterm/App/AGENTS.md`), and a run that ends while the user looks at it
-/// goes to idle at once. With a filter, the row would go away and come back.
+/// Timing for the elapsed time in `AgentStatusLine`. A tab keeps its
+/// start time while it waits for an answer. Claude Code can stop progress
+/// about 6 seconds before it sends a question, so keep recent entries
+/// through that gap. `SidebarActivity` reads live status for the counts.
 struct RunningTabs: Equatable {
-    /// How long one run must last before its tab gets a row. Longer than the
-    /// shortest run that output alone can make
-    /// (`TerminalActivityTiming.quietPollDelay`, 3.25 s), so neither `ls` nor
-    /// one burst of output shows a row.
+    /// Exclude brief output bursts from the timer.
     static let entryDelay: TimeInterval = 5
     /// How long a row stays after its run ended. Longer than the 6 s between
     /// the end of Claude Code's progress and its question.
@@ -130,7 +113,8 @@ private extension RunningTabs.Entry {
              .done:
             status = newStatus
             endedAt = endedAt ?? now
-        case .idle:
+        case .idle,
+             .waiting:
             // Looking at a tab clears its Done or Failed. The row keeps it.
             if status == .running { status = .done }
             if status == .needsYou { status = .idle }
