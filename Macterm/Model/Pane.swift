@@ -267,6 +267,10 @@ final class Pane: Identifiable {
     @ObservationIgnored
     private var restartDirectory: String?
 
+    /// Macterm started the agent of this pane again (`prepareAgentRestart`).
+    @ObservationIgnored
+    private(set) var didRestartAgent = false
+
     /// The last key that the user typed in this pane.
     @ObservationIgnored
     var lastTypedAt: Date?
@@ -277,6 +281,7 @@ final class Pane: Identifiable {
         guard _nsView == nil else { return }
         hasBuiltSurface = false
         restartDirectory = directory
+        didRestartAgent = true
         restorePendingAgentResume(session)
     }
 

@@ -188,7 +188,7 @@ extension ControlHandler {
             let colorless = agentPanes().filter { Self.color(of: $0.pane) == "off" }
             // One agent that cannot restart must not stop the others: its row
             // says why.
-            for entry in colorless {
+            for entry in colorless where Self.colorProblem(entry.pane) == nil {
                 appState.queueAgentRestart(entry.pane)
             }
             return ControlData(agents: colorless.map { agentInfo($0.pane, in: $0.tab, of: $0.workspace) })
@@ -200,6 +200,13 @@ extension ControlHandler {
                 code: .notFound,
                 message: "no coding agent runs in the pane",
                 action: "in a shell, run `unset NO_COLOR`, or open a new tab"
+            )
+        }
+        if let problem = Self.colorProblem(pane) {
+            throw ControlError(
+                code: .badRequest,
+                message: problem,
+                action: "remove it there (for example in ~/.zshrc), then run `macterm agent restart`"
             )
         }
         if Self.color(of: pane) != "on" { try queueRestart(of: pane) }
@@ -254,8 +261,15 @@ extension ControlHandler {
             state: state,
             color: Self.color(of: pane),
             restartQueued: appState.agentRestarts.entries[pane.id] != nil,
-            restartProblem: pane.isPendingAgentResume ? nil : appState.agentRestartProblem(pane)
+            restartProblem: pane.isPendingAgentResume ? nil : appState.agentRestartProblem(pane) ?? Self.colorProblem(pane)
         )
+    }
+
+    /// Why one more restart does not help an agent that has no color. Each
+    /// restart ends the scrollback, so Macterm does not repeat it for nothing.
+    private static func colorProblem(_ pane: Pane) -> String? {
+        guard pane.didRestartAgent, color(of: pane) == "off" else { return nil }
+        return "a restart did not bring the color back, so a shell startup file probably sets NO_COLOR or TERM"
     }
 
     /// `on`, `off`, or `unknown` when the environment of the agent cannot be read.

@@ -9,6 +9,7 @@ macOS hides the environment of its own binaries, `sh` among them.
 
 import json
 import os
+import pathlib
 import subprocess
 import uuid
 
@@ -121,6 +122,27 @@ def test_restore_all_takes_only_the_agents_with_no_color(agent_app):
     session = wait_for_agent(app, conversation)["session"]
     queued = app.cli_json("color", "restore", "--all")["agents"]
     assert [(a["session"], a["restartQueued"]) for a in queued] == [(session, True)]
+    wait_for_line(app, session, f"agent-color args=--resume,{conversation},")
+
+
+def test_color_that_the_shell_removes_is_not_restored_twice(agent_app):
+    """Each restart ends the scrollback, so a second one for nothing is a loss."""
+    app, conversation = agent_app, str(uuid.uuid4())
+    startup = pathlib.Path(app.env["ZDOTDIR"]) / ".zshrc"
+    clean = startup.read_text()
+    startup.write_text(clean + "export NO_COLOR=1\n")
+    try:
+        app.cli("tab", "new", "--run", f"claude --session-id {conversation}")
+        session = wait_for_agent(app, conversation)["session"]
+        assert app.cli_json("color", "restore", "--session", session)["agents"][0]["restartQueued"]
+        wait_for_line(app, session, f"agent-plain args=--resume,{conversation},")
+        with pytest.raises(HarnessError, match="did not bring the color back"):
+            app.cli("color", "restore", "--session", session)
+        row = next(a for a in app.cli_json("color", "restore", "--all")["agents"] if a["session"] == session)
+        assert not row["restartQueued"] and "startup file" in row["restartProblem"]
+    finally:
+        startup.write_text(clean)
+    app.cli("agent", "restart", "--session", session)
     wait_for_line(app, session, f"agent-color args=--resume,{conversation},")
 
 

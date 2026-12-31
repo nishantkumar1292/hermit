@@ -76,7 +76,7 @@ The grammar is `macterm <noun> <verb> [options]`. A noun with no verb means `lis
 | `session kill <name>` | Kills a session. The shell of a connected pane exits. |
 | `layout apply [--project P] [--force]` | Changes the workspace to match the [layout file](/docs/declarative-layouts) of the project. Returns `busy` instead of closing panes. |
 | `layout save [--project P]` | Writes the live workspace to `~/.config/macterm/projects/<slug>.yaml`. |
-| `agent list` | Lists the coding agents in all projects: state, color, project, tab, session name and title. `needs-you` means that the agent waits for your answer. |
+| `agent list` | Lists the coding agents in each project that you opened since Macterm started: state, color, project, tab, session name and title. `needs-you` means that the agent waits for your answer. |
 | `agent restart [target]` | Restarts a coding agent when its turn ends, and resumes the same conversation. It works for Claude Code, Codex and Antigravity. |
 | `color restore [target] [--all]` | Does the same for an agent that has no color. See [Asking an agent to change Macterm](#asking-an-agent-to-change-macterm). |
 | `setting list` / `setting get <name>` | Shows the settings of the app, with the values that each one takes. |
@@ -159,7 +159,7 @@ A coding agent in a pane can change Macterm for you. Install the `macterm-app` [
 - "Change the theme to Catppuccin Mocha."
 - "Show my agent threads and open the one that waits for me."
 
-A coding agent has no color when it started with `NO_COLOR` or `TERM=dumb`. It reads them only when it starts, so `color restore` restarts it. Macterm waits until the turn of the agent ends, and it waits longer while you type. The agent then starts again in the same pane with the same conversation. The scrollback of the pane and the programs that the agent runs in the background end.
+A coding agent has no color when it started with `NO_COLOR` or `TERM=dumb`. It reads them only when it starts, so `color restore` restarts it. Macterm waits until the turn of the agent ends, and it waits longer while you type. The agent then starts again in the same pane with the same conversation. The scrollback of the pane and the programs that the agent runs in the background end. If the agent still has no color after that, a shell startup file such as `~/.zshrc` probably sets one of the two. Then `color restore` says so and does not restart the agent again.
 
 Some things stay with you. An agent cannot change the settings of saved passwords, updates, extensions and Project Insights. It cannot turn off the read-only mode of a pane. A command that opens a sheet only opens it.
 

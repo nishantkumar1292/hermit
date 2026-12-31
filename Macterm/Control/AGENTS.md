@@ -17,7 +17,7 @@ The verbs:
 - `window list/new/focus/close`
 - `widget list/new/set/edit/done/remove`
 - `layout apply/save`
-- `agent list/restart` and `color restore` (the coding agents in every project)
+- `agent list/restart` and `color restore` (the coding agents in every project that has a workspace)
 - `setting list/get/set/reset`
 - `command list/run` (the `AppCommand` cases)
 - `config show/reload/themes` (the ghostty config)

@@ -48,6 +48,10 @@ extension AgentSkills {
         `macterm agent list --json` with your own session ID, if you know it. Then end your turn: tell the user
         that the color comes back in a few seconds. Do not start more work.
 
+        If a restart did not bring the color back, the command says so and does not restart the agent again. A
+        shell startup file such as `~/.zshrc` then sets `NO_COLOR` or `TERM`. Show the line to the user, and
+        ask before you remove it. Then run `macterm agent restart`.
+
         `--all` restarts every agent with no color. Ask the user before you use it, unless the user asked for
         all of them. In a shell with no agent, type `unset NO_COLOR` or open a new tab.
 
