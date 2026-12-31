@@ -31,6 +31,9 @@ struct PollCadence {
         var isAppActive: Bool
         var isAnyWindowVisible: Bool
         var isAnyPaneBusy: Bool
+        /// An agent restart waits for the end of a turn (`AgentRestartQueue`).
+        /// Only the poll sees that end, so it goes on with nothing visible.
+        var isRestartQueued = false
     }
 
     static let fastInterval: TimeInterval = 0.25
@@ -64,7 +67,7 @@ struct PollCadence {
     func mode(at now: Date, context: Context) -> Mode {
         // Visibility outranks the burst: with nothing on screen there is
         // nobody to show a title to, and the next event restarts everything.
-        if !context.isAnyWindowVisible, !context.isAppActive { return .paused }
+        if !context.isAnyWindowVisible, !context.isAppActive { return context.isRestartQueued ? .background : .paused }
         if let lastEventAt, now.timeIntervalSince(lastEventAt) < Self.burstWindow { return .fast }
         // The burst above covers the inactive-but-typing quick terminal; a
         // busy pane only holds fast cadence while the app is frontmost.

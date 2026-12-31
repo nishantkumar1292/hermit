@@ -76,6 +76,13 @@ The grammar is `macterm <noun> <verb> [options]`. A noun with no verb means `lis
 | `session kill <name>` | Kills a session. The shell of a connected pane exits. |
 | `layout apply [--project P] [--force]` | Changes the workspace to match the [layout file](/docs/declarative-layouts) of the project. Returns `busy` instead of closing panes. |
 | `layout save [--project P]` | Writes the live workspace to `~/.config/macterm/projects/<slug>.yaml`. |
+| `agent list` | Lists the coding agents in each project that you opened since Macterm started: state, color, project, tab, session name and title. `needs-you` means that the agent waits for your answer. |
+| `agent restart [target]` | Restarts a coding agent when its turn ends, and resumes the same conversation. It works for Claude Code, Codex and Antigravity. |
+| `color restore [target] [--all]` | Does the same for an agent that has no color. See [Asking an agent to change Macterm](#asking-an-agent-to-change-macterm). |
+| `setting list` / `setting get <name>` | Shows the settings of the app, with the values that each one takes. |
+| `setting set <name> <value>` / `setting reset <name>` | Changes a setting. The change applies at once. |
+| `command list` / `command run <command>` | Lists the commands of the command palette, or runs one in the front window. |
+| `config show` / `config reload` / `config themes` | Shows the ghostty config files, loads them again and prints their problems, or lists the themes. |
 | `tutor [project\|pinned]` | Prints a short tutorial with your own keybinds. It needs a running app. |
 | `ssh <ssh args…>` | Runs ssh with the terminal integration of Macterm. It needs no running app. The flags are the flags of `ghostty +ssh`: `--terminfo=false`, `--forward-env=false`, `--cache=false` and `--verbose`. |
 | `skills [name] [--list]` | Prints [skills for coding agents](#skills-for-coding-agents): all of them after the install instructions, or one `SKILL.md` as it is. It needs no running app. |
@@ -143,6 +150,19 @@ Both commands need a **live surface**. A pane that you never showed returns `no_
 
 > The C ABI of libghostty does not give the cursor position, and it has no direct alt-screen query. `alt-screen` here is a guess. It shows `-` until the surface sends its first scrollbar update.
 
+## Asking an agent to change Macterm
+
+A coding agent in a pane can change Macterm for you. Install the `macterm-app` [skill](#skills-for-coding-agents) in the agent, and then ask in your own words:
+
+- "Restore the color."
+- "Hide the sidebar and make the window a little transparent."
+- "Change the theme to Catppuccin Mocha."
+- "Show my agent threads and open the one that waits for me."
+
+A coding agent has no color when it started with `NO_COLOR` or `TERM=dumb`. It reads them only when it starts, so `color restore` restarts it. Macterm waits until the turn of the agent ends, and it waits longer while you type. The agent then starts again in the same pane with the same conversation. The scrollback of the pane and the programs that the agent runs in the background end. If the agent still has no color after that, a shell startup file such as `~/.zshrc` probably sets one of the two. Then `color restore` says so and does not restart the agent again.
+
+Some things stay with you. An agent cannot change the settings of saved passwords, updates, extensions and Project Insights. It cannot turn off the read-only mode of a pane. A command that opens a sheet only opens it.
+
 ## Skills for coding agents
 
 `macterm skills` prints [Agent Skills](https://agentskills.io). These are `SKILL.md` files that Claude Code, Codex, OpenCode, Gemini CLI, Cursor and other agents load from a skills directory. They teach an agent this CLI:
@@ -150,6 +170,8 @@ Both commands need a **live surface**. A pane that you never showed returns `no_
 - `macterm-panes`: run commands in panes and read their output.
 - `macterm-workspace`: build a workspace that persists.
 - `macterm-subagents`: run sub-agents in panes of their own.
+- `macterm-palettes`: write an extension with command palettes.
+- `macterm-app`: change the app itself.
 
 There is no installer. The agent installs the skills. Give it this prompt:
 
@@ -215,7 +237,7 @@ Any process of the same user can use the protocol directly. Use one request for 
 {"v":2,"id":"<echoed>","ok":true,"data":{"panes":[{"id":"…","session":"macterm-api-1a2b3c4d5e6f","index":2}]}}
 ```
 
-A failure looks like `{"ok":false,"error":{"code":"…","message":"…","action":"…"}}`. The codes are `starting`, `unknown_command`, `bad_request`, `not_found`, `ambiguous`, `busy`, `no_surface`, `read_only`, `unsupported_version` and `internal`. Both sides ignore unknown fields. When a field must not be ignored in silence, use the version checks above.
+A failure looks like `{"ok":false,"error":{"code":"…","message":"…","action":"…"}}`. The codes are `starting`, `unknown_command`, `bad_request`, `not_found`, `ambiguous`, `busy`, `no_surface`, `read_only`, `denied`, `unsupported_version` and `internal`. Both sides ignore unknown fields. When a field must not be ignored in silence, use the version checks above.
 
 ```sh
 echo '{"v":1,"id":"x","command":"status"}' | nc -U ~/Library/Application\ Support/Macterm/control.sock

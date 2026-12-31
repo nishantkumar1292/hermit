@@ -24,6 +24,7 @@ extension Pane {
         // report carries the pane (see `.terminalUserInput`).
         view.onUserInput = { [weak self] in
             guard let self else { return }
+            lastTypedAt = Date()
             NotificationCenter.default.post(name: .terminalUserInput, object: id)
         }
         view.onSurfaceSized = { [weak self] in

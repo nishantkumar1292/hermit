@@ -30,6 +30,10 @@ enum Output {
         if let memory = data.memory { renderMemory(memory) }
         if let widgets = data.widgets { renderWidgets(widgets) }
         if let palettes = data.palettes { renderPalettes(palettes) }
+        if let settings = data.settings { renderSettings(settings) }
+        if let commands = data.commands { renderCommands(commands) }
+        if let config = data.config { renderConfig(config) }
+        if let agents = data.agents { renderAgents(agents) }
         if let host = data.host {
             print("host=\(host.host) controlPath=\(host.controlPath) usersOwn=\(host.usersOwn) logins=\(host.logins)")
         }
@@ -38,6 +42,55 @@ enum Output {
                 "host=\(server.host) build=\(server.build) level=\(server.level) installed=\(server.installed) commands=\(server.commands)"
             )
         }
+    }
+
+    private static func renderSettings(_ settings: [ControlSettingInfo]) {
+        printColumns(settings.map { setting in
+            let takes = setting.choices.map { $0.joined(separator: "|") }
+                ?? setting.minimum.flatMap { low in setting.maximum.map { "\(low.formatted())...\($0.formatted())" } }
+                ?? setting.type
+            return [setting.name, setting.value.isEmpty ? "-" : setting.value, "[\(takes)]", setting.about]
+        })
+    }
+
+    private static func renderCommands(_ commands: [ControlCommandInfo]) {
+        printColumns(commands.map { command in
+            let how = switch command.access {
+            case "run": "run"
+            case "verb": "use: \(command.note ?? "-")"
+            default: "user only: \(command.note ?? "-")"
+            }
+            return [command.id, command.title, how]
+        })
+    }
+
+    private static func renderConfig(_ config: ControlConfigInfo) {
+        if let themes = config.themes {
+            themes.forEach { print($0) }
+            return
+        }
+        for file in config.files {
+            print("file: \(file)")
+        }
+        print("edit: \(config.edit ?? "-")")
+        if let problems = config.problems {
+            print(problems.isEmpty ? "reloaded" : "reloaded with problems:")
+            problems.forEach { print("  \($0)") }
+        }
+    }
+
+    private static func renderAgents(_ agents: [ControlAgentInfo]) {
+        printColumns(agents.map { agent in
+            let restart = if agent.restartQueued {
+                "restarts when its turn ends"
+            } else {
+                agent.restartProblem.map { "no restart: \($0)" } ?? ""
+            }
+            return [
+                agent.agent, agent.state, "color:\(agent.color)", agent.project ?? "-", "tab:\(agent.tabIndex)",
+                agent.session, agent.title, restart,
+            ]
+        })
     }
 
     private static func renderPassword(_ state: ControlPasswordState) {

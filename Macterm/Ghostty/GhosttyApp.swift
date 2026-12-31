@@ -701,6 +701,11 @@ final class GhosttyApp {
         setenv("GHOSTTY_RESOURCES_DIR", resourcesDir, 1)
     }
 
+    /// The folder of the themes that ship with the app.
+    var bundledThemesDirectory: String? {
+        resourcesDir.map { $0 + "/themes" }
+    }
+
     /// Our bundled compiled terminfo DB, for callers that need to read the
     /// `xterm-ghostty` entry with a tool of their own (`RemoteTerminfo` pipes
     /// `infocmp` output to a remote `tic`). nil before `resolveResources` has
