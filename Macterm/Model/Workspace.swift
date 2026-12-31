@@ -104,11 +104,8 @@ final class TerminalTab: Identifiable {
         executionState == .done && splitRoot.allPanes().contains(where: \.completionFailed)
     }
 
-    /// What the status column of the tab shows: the highest `TabStatus` of
-    /// its panes, so a split shows the pane that most needs the user. A pane
-    /// whose Claude waits for an answer (`Pane.awaitingInput`) outranks a
-    /// running sibling. Only the column reads this; the CLI's `state` comes
-    /// from `executionState`.
+    /// Each split tab has one status. A pane with an open request has
+    /// priority over a running pane. The CLI reads `executionState`.
     var status: TabStatus {
         splitRoot.allPanes().map { TabStatus(pane: $0) }.max() ?? .idle
     }

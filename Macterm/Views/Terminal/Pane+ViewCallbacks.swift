@@ -109,7 +109,7 @@ extension Pane {
             // still waits for its answer, and its tab says so until the
             // answer goes in. The refresh is for a notification that comes
             // before the next poll, as `onProgressStarted` does.
-            if ClaudeCodeNotice.asksForAnswer(body: body) {
+            if ClaudeCodeNotice.asksForAnswer(body: body) || ClaudeCodeNotice.isIdleReminder(body: body) {
                 refreshForegroundProcess()
                 noteDesktopNotification(body: body)
             }

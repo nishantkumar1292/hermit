@@ -165,6 +165,8 @@ final class Pane: Identifiable {
     /// clears when the program leaves `blocked`, the shell returns to a prompt,
     /// the remote link stops, or `destroySurface`.
     private var notificationRequest: AgentRequest?
+    /// An idle reminder leaves the inbox and execution tracker unchanged.
+    private(set) var waitingForPrompt = false
     private(set) var programRequests: [AgentRequest] = []
 
     var inputRequests: [AgentRequest] {
@@ -183,8 +185,13 @@ final class Pane: Identifiable {
     /// pane records for both. The caller refreshes the foreground first, so a
     /// notification that comes before the next poll still sees Claude.
     func noteDesktopNotification(body: String) {
-        guard !isMirror, agentIcon == .claude, ClaudeCodeNotice.asksForAnswer(body: body) else { return }
-        notificationRequest = AgentRequest(kind: nil, detail: body)
+        guard !isMirror, agentIcon == .claude else { return }
+        if ClaudeCodeNotice.asksForAnswer(body: body) {
+            waitingForPrompt = false
+            notificationRequest = AgentRequest(kind: nil, detail: body)
+        } else if !awaitingInput, executionState != .running, ClaudeCodeNotice.isIdleReminder(body: body) {
+            waitingForPrompt = true
+        }
     }
 
     /// Input went to the pty: a typed key, a paste, `pane run`, `pane key`.
@@ -196,6 +203,7 @@ final class Pane: Identifiable {
         // Only on a change: an @Observable write invalidates its readers even
         // when the value stays, and this runs on every key.
         if notificationRequest != nil { notificationRequest = nil }
+        if waitingForPrompt { waitingForPrompt = false }
     }
 
     /// The foreground pid `agentIcon` was computed for.
@@ -438,6 +446,7 @@ final class Pane: Identifiable {
     func remoteLinkDidStop() {
         isReceivingRemoteSnapshot = false
         showsRemoteLinkMessage = false
+        waitingForPrompt = false
         clearProgramStatus()
     }
 
@@ -621,6 +630,7 @@ final class Pane: Identifiable {
         let summary = TerminalProgramStatusSummary(records: records)
         let requests = records.compactMap(AgentRequest.init(record:))
         if programRequests != requests { programRequests = requests }
+        if !requests.isEmpty, waitingForPrompt { waitingForPrompt = false }
         let update = executionTracker.applyProgramStatus(
             summary.execution,
             currentState: executionState

@@ -1551,7 +1551,7 @@ final class AppState {
     @ObservationIgnored
     private var programStatusMonitor: ProgramStatusMonitor?
 
-    /// The rows of the Running section at the top of the sidebar.
+    /// Run times for agent captions in each sidebar.
     @ObservationIgnored
     private(set) lazy var runningTabs = RunningTabsMonitor { [weak self] in
         self?.tabStatusObservations() ?? []

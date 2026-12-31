@@ -4532,6 +4532,22 @@
         }
       }
     },
+    "Idle" : {
+      "localizations" : {
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "대기 중"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "空闲"
+          }
+        }
+      }
+    },
     "If it is on, remove Macterm from the list. Then try again." : {
       "localizations" : {
         "ko" : {
@@ -10643,6 +10659,22 @@
         }
       }
     },
+    "Show running tabs by project" : {
+      "localizations" : {
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "실행 중인 탭을 프로젝트별로 표시"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "按项目显示正在运行的标签页"
+          }
+        }
+      }
+    },
     "Show tab previews" : {
       "localizations" : {
         "ko" : {
@@ -10723,18 +10755,18 @@
         }
       }
     },
-    "Shows the tabs that run at the top of the sidebar. At the end of each tab row, a dot shows that a command ended, and a question mark shows that Claude Code waits for your answer." : {
+    "Shows each agent’s status under the tab title. The sidebar counts the tabs that run and the tabs that need your input." : {
       "localizations" : {
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "실행 중인 탭을 사이드바 맨 위에 표시합니다. 각 탭의 행 끝에 있는 점은 명령이 끝났다는 뜻이고, 물음표는 Claude Code가 응답을 기다린다는 뜻입니다."
+            "value" : "탭 제목 아래에 각 에이전트의 상태를 표시합니다. 사이드바에는 실행 중인 탭 수와 입력이 필요한 탭 수가 표시됩니다."
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "在边栏顶部显示正在运行的标签页。在每个标签页所在行的末尾，圆点表示命令已结束，问号表示 Claude Code 正在等待你的回答。"
+            "value" : "在标签页标题下方显示每个智能体的状态。边栏会显示正在运行的标签页数量和需要你输入的标签页数量。"
           }
         }
       }
@@ -13072,6 +13104,23 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "可视行"
+          }
+        }
+      }
+    },
+    "Waiting" : {
+      "comment" : "The agent is ready for the next prompt after a reply",
+      "localizations" : {
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "다음 입력 대기 중"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "等待下一条指令"
           }
         }
       }

@@ -26,8 +26,8 @@ struct TabStatusTests {
     // MARK: - Ranking
 
     @Test
-    func the_ranks_are_needs_you_running_failed_done_idle() {
-        #expect(TabStatus.allCases.sorted(by: >) == [.needsYou, .running, .failed, .done, .idle])
+    func a_request_outranks_a_run_and_a_reminder_never_hides_a_failure() {
+        #expect(TabStatus.allCases.sorted(by: >) == [.needsYou, .running, .failed, .waiting, .done, .idle])
     }
 
     private enum Seed {
@@ -99,19 +99,16 @@ struct TabStatusTests {
         #expect(p.executionState == .done)
     }
 
-    // MARK: - Roll-up of a collapsed project
-
     @Test
-    func an_idle_project_rolls_up_to_nothing() {
-        #expect(TabStatus.rollUp([]) == nil)
-        #expect(TabStatus.rollUp([.idle, .idle]) == nil)
-    }
-
-    @Test
-    func the_roll_up_counts_the_tabs_that_share_the_top_status() {
-        #expect(TabStatus.rollUp([.running, .done, .running]) == .init(status: .running, count: 2))
-        #expect(TabStatus.rollUp([.done, .needsYou, .running, .running]) == .init(status: .needsYou, count: 1))
-        #expect(TabStatus.rollUp([.done, .idle, .failed, .done]) == .init(status: .failed, count: 1))
-        #expect(TabStatus.rollUp([.done, .idle, .done]) == .init(status: .done, count: 2))
+    func a_project_shows_input_and_running_counts_together() {
+        let states: [TabStatus] = [.done, .idle, .running, .needsYou, .failed, .running]
+        let active: [TabStatus.RollUp] = [.init(status: .needsYou, count: 1), .init(status: .running, count: 2)]
+        #expect(TabStatus.projectCounts(states, isExpanded: true) == active)
+        #expect(TabStatus.projectCounts(states, isExpanded: false) == active + [.init(status: .failed, count: 1)])
+        #expect(TabStatus.projectCounts([.running], isExpanded: false) == [.init(status: .running, count: 1)])
+        #expect(TabStatus.projectCounts([.done, .idle, .done], isExpanded: false) == [.init(status: .done, count: 2)])
+        #expect(TabStatus.projectCounts([.waiting], isExpanded: false) == [.init(status: .waiting, count: 1)])
+        #expect(TabStatus.projectCounts([.idle], isExpanded: false).isEmpty)
+        #expect(TabStatus.projectCounts([], isExpanded: true).isEmpty)
     }
 }

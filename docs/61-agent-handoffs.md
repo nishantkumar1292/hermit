@@ -83,7 +83,7 @@ It shows up to 50 results. If there is no exact phrase, the search can match let
 Select a result to read the saved prompt and reply. This action does not resume the agent.
 Macterm does not save a search index.
 
-To see pending requests, select **Agent Inbox** or the request count above the running tabs.
+To see pending requests, select **Agent Inbox** or **Needs You** at the top of the sidebar.
 Select a request to open its pane. Answer the request in the terminal.
 The details depend on the information that the program supplies.
 
